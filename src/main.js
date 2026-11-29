@@ -647,7 +647,7 @@ function updateHud(dt) {
   $('scope').classList.toggle('hidden', !local.zoomed);
   $('death').classList.toggle('hidden', !inRound || local.alive);
   if (!local.alive && inRound) $('death-timer').textContent = 'Respawning soon…';
-  $('lock-hint').classList.toggle('hidden', MOBILE || input.locked || !inRound || !$('pause').classList.contains('hidden'));
+  $('lock-hint').classList.toggle('hidden', MOBILE || CAPTURE || input.locked || !inRound || !$('pause').classList.contains('hidden'));
   const w = WEAPONS[local.weapon]; $('crosshair').style.setProperty('--gap', `${Math.round((w.zoom ? w.hipSpread : w.spread) * 140)}px`);
   input.showTouch(MOBILE && inRound && $('pause').classList.contains('hidden'), { sniper: !!w.zoom });
   if (MOBILE && !w.zoom) input.zoom = false;

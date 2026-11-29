@@ -7,7 +7,7 @@ import { Soldier } from './soldier.js';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const BASE = {
-  pistol: [0.24, -0.3, -0.62], rifle: [0.3, -0.4, -0.42], smg: [0.3, -0.39, -0.45], shotgun: [0.28, -0.37, -0.45], sniper: [0.3, -0.4, -0.38], minigun: [0.3, -0.5, -0.45],
+  pistol: [0.24, -0.3, -0.62], rifle: [0.24, -0.4, -0.6], smg: [0.24, -0.38, -0.6], shotgun: [0.25, -0.4, -0.55], sniper: [0.25, -0.42, -0.5], minigun: [0.3, -0.5, -0.45],
   knife: [0.33, -0.36, -0.58], grenade: [0.32, -0.34, -0.6], grab: [0.3, -0.36, -0.6],
 };
 export class Viewmodel {
