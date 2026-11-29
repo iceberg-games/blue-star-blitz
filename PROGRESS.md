@@ -70,3 +70,7 @@ Leave-off point, updated as work lands. Started 4:06 AM Phoenix, 2026-11-29.
   -> /workspace/r6shooter-media/tactical-demo.mp4 (frame-stepped with ?capture).
 - Perf note: headless swiftshader runs war mode at ~4 fps (12 soldiers x ~54 draw calls); real GPUs are fine. Use
   ?quality=low for tests. Next perf step if needed: merge soldier parts further / LOD distant soldiers.
+- 5:05 AM: gait polish (speed smoothed so remote soldiers don't pop between walk/run, cadence + stride scale with ground
+  speed to cut foot sliding, arm swing scales with speed, limp hip-drop on a hurt leg). Leaving a match clears its gore.
+  Bots lob frags at 9-44 units in war mode and knife at arm's length. Demo take 1: tactical-demo-take1.mp4.
+- Preview: http://localhost:5301 (vite preview of dist built from feature/tactical). War mode = "SOLDIERS VS EVIL" button.
