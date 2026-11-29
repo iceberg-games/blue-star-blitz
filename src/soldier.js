@@ -195,13 +195,16 @@ export class Soldier {
    * when hands are free (gun arms stay on the weapon via IK).
    */
   pose(dt, { speed = 0, pitch = 0, air = false, kick = 0, crouch = 0 } = {}) {
-    const B = this.bones, run = Math.max(0, Math.min(1, (speed - 1) / 0.6)), walk = Math.min(1, speed);
+    const B = this.bones, k = Math.min(1, dt * 6);
+    // smoothed gait inputs (remote speeds are noisy): walk 0..1, run 0..1 blend without popping
+    this._spd = (this._spd ?? 0) + (Math.min(1.6, speed) - (this._spd ?? 0)) * k;
+    const sp = this._spd, run = Math.max(0, Math.min(1, (sp - 1) / 0.6)), walk = Math.min(1, sp);
     const heavy = Math.max(0, (this.carry || 1) - 1) * 0.12 + (this.disabled.legL || this.disabled.legR ? 0.25 : 0);
-    const cadence = (5.2 + run * 3.6) * (1 - heavy * 0.4);
-    this.walk += dt * cadence * (walk > 0.02 ? 1 : 0);
-    this._amp = (this._amp ?? 0) + ((walk > 0.02 ? 1 : 0) - (this._amp ?? 0)) * Math.min(1, dt * 8);
+    const cadence = (3.4 + walk * 2.4 + run * 3.2) * (1 - heavy * 0.4);      // steps speed up with ground speed (less foot slide)
+    this._amp = (this._amp ?? 0) + ((walk > 0.05 ? 1 : 0) - (this._amp ?? 0)) * Math.min(1, dt * 5);
+    this.walk += dt * cadence * this._amp;
     const A = this._amp, ph = this.walk;
-    const stride = (0.42 + run * 0.32) * (1 - heavy) * A;
+    const stride = (0.2 + walk * 0.24 + run * 0.3) * (1 - heavy) * A;
     for (const [n, off] of [['L', 0], ['R', Math.PI]]) {
       let p = ph + off;
       const limp = this.disabled['leg' + n] ? 0.35 : 1;
@@ -212,8 +215,9 @@ export class Soldier {
       B['shin' + n].rotation.set(air ? 0.8 : knee, 0, 0);
       B['foot' + n].rotation.x = air ? 0.2 : -Math.max(0, Math.cos(p)) * 0.25 * A;
     }
-    const bob = Math.abs(Math.cos(ph)) * (0.025 + run * 0.035) * A;
-    B.hips.position.y = 0.95 - 0.03 * A - run * 0.04 + bob - crouch * 0.28 - heavy * 0.02;
+    const bob = Math.abs(Math.cos(ph)) * (0.018 + walk * 0.012 + run * 0.035) * A;
+    const hitch = (this.disabled.legL ? Math.max(0, Math.sin(ph)) : 0) + (this.disabled.legR ? Math.max(0, -Math.sin(ph)) : 0);   // limp: hip drops on the hurt leg
+    B.hips.position.y = 0.95 - 0.03 * A - run * 0.04 + bob - crouch * 0.28 - heavy * 0.02 - hitch * 0.05 * A;
     B.hips.position.x = Math.sin(ph) * 0.018 * A * (1 - run * 0.5);           // weight shift over the stance leg
     B.hips.rotation.y = Math.sin(ph) * 0.12 * A;
     B.torso.rotation.set(0.04 + run * 0.18 + crouch * 0.25, -Math.sin(ph) * 0.14 * A, 0);
@@ -234,7 +238,7 @@ export class Soldier {
       const free = !this.gun || this.lowered || this.disabled['arm' + n] || (n === 'L' && this.disabled.armR && false);
       if (!free) continue;
       const dangle = this.disabled['arm' + n];
-      const sw = dangle ? Math.sin(ph * 2) * 0.05 * A : Math.sin(ph) * (0.45 + run * 0.5) * A * s;
+      const sw = dangle ? Math.sin(ph * 2) * 0.05 * A : Math.sin(ph) * (0.22 + walk * 0.23 + run * 0.5) * A * s;
       B['arm' + n].quaternion.setFromEuler(new THREE.Euler(sw - run * 0.2, 0, -s * (dangle ? 0.02 : 0.08)));
       B['fore' + n].quaternion.setFromEuler(new THREE.Euler(dangle ? 0.05 : -(0.25 + run * 1.1 + Math.max(0, sw * s) * 0.3), 0, 0));
     }

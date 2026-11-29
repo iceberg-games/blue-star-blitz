@@ -231,6 +231,7 @@ async function joinPrivate() {
 }
 function leaveGame() {
   if (host) host.close(); host = null; mode = 'menu'; clearGame(); sfx.minigunMotor(0);
+  fx.cleanUp(); for (const d of dropped) scene.remove(d.g); dropped.length = 0;   // corpses, blood and dropped guns stay in the match
   document.exitPointerLock?.(); enterMenu();
 }
 /** Buying: through the server when connected (signed wallet), else locally. */
