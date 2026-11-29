@@ -94,7 +94,7 @@ export function coinPopup(n) {
 }
 export function killFeed(killer, victim, weapon, mine, headshot = false) {
   const el = document.createElement('div'); if (mine) el.className = 'me';
-  el.innerHTML = `${esc(killer)}  ⟶ ${esc(WEAPONS[weapon]?.name || '')}${headshot ? ' <span class="hs" title="Headshot">🎯 HEADSHOT</span>' : ''} ⟶  ${esc(victim)}`;
+  el.innerHTML = `${esc(killer)}  ⟶ ${esc(WEAPONS[weapon]?.name || ({ knife: 'Knife', grenade: 'Frag Grenade' })[weapon] || '')}${headshot ? ' <span class="hs" title="Headshot">🎯 HEADSHOT</span>' : ''} ⟶  ${esc(victim)}`;
   const f = $('killfeed'); f.prepend(el); while (f.children.length > 5) f.lastChild.remove();
   setTimeout(() => el.remove(), 5200);
 }

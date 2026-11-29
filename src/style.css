@@ -75,8 +75,18 @@ label.check { justify-content: flex-start; }
 #hitmarker { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(1.4); color: #ff4d4d; font-weight: 900; font-size: 26px; opacity: 0; transition: opacity .25s; }
 #hitmarker.on { opacity: 1; transition: none; }
 #guns-bar { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
-#guns-bar div { background: rgba(14,22,48,.55); padding: 6px 10px; border-radius: 10px; font-size: 13px; font-weight: 800; }
-#guns-bar .on { background: rgba(255,210,63,.9); color: var(--navy); text-shadow: none; }
+#guns-bar { pointer-events: auto; z-index: 6; }
+#guns-bar .slot { position: relative; width: 74px; height: 64px; background: rgba(20,22,24,.55); border: 2px solid rgba(255,255,255,.25); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; cursor: pointer; user-select: none; touch-action: none; }
+#guns-bar .slot b { position: absolute; top: 2px; left: 5px; font-size: 12px; opacity: .85; }
+#guns-bar .slot .ic { font-size: 24px; height: 30px; display: flex; align-items: center; } #guns-bar .slot .ic img { max-width: 64px; max-height: 30px; }
+#guns-bar .slot .nm { white-space: nowrap; overflow: hidden; max-width: 70px; text-overflow: ellipsis; }
+#guns-bar .slot.on { border-color: #fff; background: rgba(70,80,90,.75); box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+#guns-bar .slot.dis { opacity: .35; }
+.touch-ui ~ #hud #guns-bar, body.mobile #guns-bar { bottom: 8px; }
+#hud-limbs { position: absolute; bottom: 86px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; font-weight: 900; font-size: 13px; }
+#hud-limbs span { background: rgba(0,0,0,.45); padding: 3px 8px; border-radius: 6px; } #hud-limbs .hurt { color: #ffb347; } #hud-limbs .gone { color: #ff4a4a; } #hud-limbs .run { color: #bfe3ff; }
+#pain { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120,0,0,0) 45%, rgba(140,0,0,.85) 100%); }
+.big.war { background: linear-gradient(#56603f, #3a4229); color: #fff; }
 #popups { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); }
 .pop { position: absolute; left: 0; transform: translateX(-50%); white-space: nowrap; font-weight: 900; font-size: 26px; color: var(--gold); display: flex; align-items: center; gap: 6px; animation: rise 1.2s forwards; }
 @keyframes rise { from { transform: translate(-50%, 0) scale(.6); opacity: 0 } 15% { transform: translate(-50%, -10px) scale(1.15); opacity: 1 } to { transform: translate(-50%, -70px) scale(1); opacity: 0 } }
@@ -158,3 +168,6 @@ label.check { justify-content: flex-start; }
 #mm-bar.hidden { display: none !important; }
 .row2.solo { grid-template-columns: 1fr; }
 #btn-private.hidden { display: none; }
+#guns-bar { position: fixed; z-index: 40; }
+.tswap.on { background: rgba(120,200,255,.85); }
+@media (pointer: coarse) { #guns-bar .slot { width: 58px; height: 52px; font-size: 9px; } #guns-bar .slot .ic { font-size: 19px; height: 24px; } #guns-bar .slot .ic img { max-width: 52px; max-height: 24px; } #hud-limbs { bottom: 66px; } }

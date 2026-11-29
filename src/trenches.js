@@ -46,7 +46,7 @@ export function buildTrenchWorld(map, { shadows = true } = {}) {
     mud: new THREE.MeshStandardMaterial({ map: T.mud, roughness: 0.95 }),
     wet: new THREE.MeshStandardMaterial({ map: T.wetMud, roughness: 0.32, metalness: 0.05, color: '#b8aa9a' }),
     planks: new THREE.MeshStandardMaterial({ map: T.planks, roughness: 0.85 }),
-    post: new THREE.MeshStandardMaterial({ color: '#3b2e22', roughness: 0.9 }),
+    post: new THREE.MeshStandardMaterial({ color: '#5a4630', roughness: 0.9 }),
     duck: new THREE.MeshStandardMaterial({ color: '#4d3d2c', roughness: 0.6 }),
     bag: new THREE.MeshStandardMaterial({ map: T.burlap, roughness: 0.95 }),
     puddle: new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.04, metalness: 0.55, transparent: true, opacity: 0.85 }),
@@ -92,17 +92,17 @@ export function buildTrenchWorld(map, { shadows = true } = {}) {
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const a = i + di, b = j + dj; if (isOpen(a, b) || a < 0 || b < 0 || a >= n || b >= n || stepH[a * n + b]) continue;
       const wx = cx(i) + di * cell / 2, wz = cx(j) + dj * cell / 2;
-      if ((i + j) % 2 === 0) posts.push([wx - di * 0.08, wz - dj * 0.08, rnd()]);
+      if ((i + j) % 2 === 0) posts.push([wx - di * 0.06, wz - dj * 0.06, rnd()]);
       const fx = cx(a) - di * 0.15, fz = cx(b) - dj * 0.15;   // sandbags sit on the plateau rim
-      for (let r = 0; r < 2; r++) for (let s = -1; s <= 1; s += 2) bags.push([fx + (dj ? s * 0.32 : 0) + di * r * 0.45, H + 0.13 + (1 - r) * 0.0, fz + (di ? s * 0.32 : 0) + dj * r * 0.45, di ? Math.PI / 2 : 0, rnd()]);
-      if (rnd() < 0.5) bags.push([fx + di * 0.2, H + 0.36, fz + dj * 0.2, di ? Math.PI / 2 : 0, rnd()]);
+      for (let s = -1; s <= 1; s += 2) bags.push([fx + (dj ? s * 0.33 : 0), H + 0.12, fz + (di ? s * 0.33 : 0), di ? Math.PI / 2 : 0, rnd()]);
+      if (rnd() < 0.6) bags.push([fx + di * 0.1 + (dj ? (rnd() - 0.5) * 0.4 : 0), H + 0.33, fz + dj * 0.1 + (di ? (rnd() - 0.5) * 0.4 : 0), di ? Math.PI / 2 : 0, rnd()]);
     }
   }
-  const postGeo = new THREE.BoxGeometry(0.16, H + 0.5, 0.16).translate(0, (H + 0.5) / 2 - 0.1, 0);
+  const postGeo = new THREE.CylinderGeometry(0.06, 0.07, H + 0.2, 6).translate(0, (H + 0.2) / 2 - 0.05, 0);
   const postIM = new THREE.InstancedMesh(postGeo, mat.post, posts.length);
   posts.forEach(([x, z, r], k) => { e.set((r - 0.5) * 0.08, r * 3, (r - 0.5) * 0.06); q.setFromEuler(e); sc.set(1, 0.85 + r * 0.3, 1); pos.set(x, 0, z); postIM.setMatrixAt(k, m4.compose(pos, q, sc)); });
   postIM.castShadow = shadows; postIM.receiveShadow = true; group.add(postIM);
-  const bagGeo = new THREE.SphereGeometry(0.5, 12, 8); bagGeo.scale(0.62, 0.26, 0.36);
+  const bagGeo = new THREE.SphereGeometry(0.5, 9, 5); bagGeo.scale(0.62, 0.26, 0.36);
   const bagIM = new THREE.InstancedMesh(bagGeo, mat.bag, bags.length);
   bags.forEach(([x, y, z, ry, r], k) => { e.set((r - 0.5) * 0.15, ry + (r - 0.5) * 0.5, (r - 0.5) * 0.1); q.setFromEuler(e); sc.set(0.9 + r * 0.25, 0.85 + r * 0.3, 1); pos.set(x, y, z); bagIM.setMatrixAt(k, m4.compose(pos, q, sc)); });
   bagIM.castShadow = shadows; bagIM.receiveShadow = true; group.add(bagIM);
@@ -161,5 +161,6 @@ export function buildTrenchWorld(map, { shadows = true } = {}) {
     for (let i = 0; i < N; i++) { const o = i * 6; let y = rp[o + 1] - rv[i] * dt; if (y < 0) y += 25; rp[o + 1] = y; rp[o + 4] = y - 0.55; }
     rg.attributes.position.needsUpdate = true;
   };
+  console.info('[trenches] bags', bags.length, 'posts', posts.length, 'trees', trees.length, 'ducks', floorCells.length);
   return { group, map, sky: new THREE.Color(map.sky), fog: new THREE.Fog(map.fog, 14, 105), update, rain };
 }

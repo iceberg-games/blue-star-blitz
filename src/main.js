@@ -13,7 +13,10 @@ import { ITEMS } from '../shared/cosmetics.js';
 import { checkName } from '../shared/names.js';
 import { buildCharm } from './cosmeticsModels.js';
 import { MODES } from '../shared/sim.js';
-import { buildGun } from './guns.js';
+import { buildGun, buildTool } from './guns.js';
+import { Soldier } from './soldier.js';
+import { Viewmodel } from './viewmodel.js';
+import { LIMB_OF } from '../shared/sim.js';
 import { buildWorld, buildCoin } from './world.js';
 import { FX } from './fx.js';
 import { Input } from './input.js';
@@ -24,7 +27,7 @@ import { $, show, toast, esc, refreshCoins, renderShop, bindSettings, renderVote
 
 const params = new URLSearchParams(location.search);
 const MOBILE = params.has('mobile') || (matchMedia('(pointer: coarse)').matches && !params.has('desktop'));
-const AUTO_WEAPONS = new Set(['smg', 'minigun']);
+const AUTO_WEAPONS = new Set(['smg', 'minigun', 'rifle']);
 
 // ---------- renderer / scene ----------
 const canvas = $('game');
@@ -32,6 +35,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !MOBILE, powerPref
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 300);
+scene.add(camera);                     // the first-person viewmodel hangs off the camera
+const vm = new Viewmodel(camera);
 let quality = 'high';
 function applySettings() {
   const s = store.get().settings;
@@ -88,7 +93,7 @@ function makeThumbs() {
 let menuAvatar = null, menuT = 0;
 function enterMenu() {
   setWorld('frost_yard');
-  if (!menuAvatar) { menuAvatar = new Avatar(getAvatarLook()); scene.add(menuAvatar.root); }
+  if (!menuAvatar) { menuAvatar = new Soldier({ ...getAvatarLook(), team: 0 }); scene.add(menuAvatar.root); }
   menuAvatar.root.visible = true; menuAvatar.root.position.set(0, 3, 0); // standing on the center tower
   menuAvatar.setGun(buildGun(store.get().equipped));
   $('hud').classList.add('hidden'); input.showTouch(false); input.enabled = false;
@@ -114,8 +119,10 @@ function menuFrame(dt) {
 let host = null, mode = 'menu', snap = null, lastSnapAt = 0;
 const avatars = new Map();     // id -> { av, gunId, buf:[], kick, spin, tag, lastPos }
 const coinMeshes = new Map();
+const nadeMeshes = new Map();
 const local = { p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, push: { x: 0, z: 0 }, yaw: 0, pitch: 0, seq: -1, alive: false, grounded: true,
-  weapon: 'pistol', lastShot: -9, spin: 0, kick: 0, recoil: 0, zoomed: false, now: 0, deathUntil: 0 };
+  weapon: 'pistol', lastShot: -9, spin: 0, kick: 0, recoil: 0, zoomed: false, now: 0, deathUntil: 0,
+  view: params.get('view') === 'tp' ? 'tp' : 'fp', held: 'gun', slot: 0, guns: [], wounds: {}, nades: 2, sprint: false, speedNow: 0, lastMelee: -9, lastNade: -9 };
 
 function nameTag(name, color = '#fff') {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
@@ -127,11 +134,17 @@ function ensureAvatar(pl) {
   let a = avatars.get(pl.id);
   if (!a) {
     const look = pl.lk || (pl.id === host.myId ? getAvatarLook() : lookForId(pl.id));
-    const av = new Avatar(look); scene.add(av.root);
+    const team = snap?.ts ? (pl.tm ?? 0) : (pl.id === host.myId ? 0 : 1);     // soldiers (team 0) vs evil (team 1); FFA: everyone else is evil
+    const av = new Soldier({ ...look, team }); scene.add(av.root);
     a = { av, gunId: null, buf: [], kick: 0, spin: 0, lastPos: null, speed: 0 };
     avatars.set(pl.id, a);
   }
-  if (a.gunId !== pl.w) { a.gunId = pl.w; a.av.setGun(buildGun(pl.w)); }
+  const itemKey = pl.h === 'knife' ? 'knife' : pl.h === 'nade' ? 'grenade' : pl.h === 'grab' ? 'grab' : pl.w;
+  if (a.gunId !== itemKey) { a.gunId = itemKey; a.av.setGun(WEAPONS[itemKey] ? buildGun(itemKey) : buildTool(itemKey)); }
+  // carried weapons -> gait weight; wounds -> dangling arm / limp; grenades left on the hip
+  const carried = [pl.w, pl.sc].filter(Boolean); a.av.carry = 1 + carried.reduce((t, id) => t + (WEAPONS[id]?.weight || 0), 0);
+  const wd = pl.wd || {}; for (const l of ['armL', 'armR', 'legL', 'legR']) a.av.disabled[l] = !!wd[l];
+  a.av.grenades?.forEach((g, i) => { g.visible = i < (pl.gn ?? 2) && !(pl.h === 'nade' && i === (pl.gn ?? 2) - 1); });
   const lk = pl.lk ? JSON.stringify(pl.lk) : null;
   if (lk && lk !== a.lk) { a.lk = lk; if (a.lkSet) a.av.setLook(pl.lk); }
   a.lkSet = true;
@@ -145,7 +158,7 @@ function ensureAvatar(pl) {
   return a;
 }
 function dropAvatar(id) { const a = avatars.get(id); if (a) { scene.remove(a.av.root); a.av.dispose(); avatars.delete(id); } }
-function clearGame() { for (const id of [...avatars.keys()]) dropAvatar(id); for (const m of coinMeshes.values()) scene.remove(m); coinMeshes.clear(); }
+function clearGame() { for (const m of nadeMeshes.values()) scene.remove(m); nadeMeshes.clear(); for (const id of [...avatars.keys()]) dropAvatar(id); for (const m of coinMeshes.values()) scene.remove(m); coinMeshes.clear(); }
 
 // ---------- server connection (one per app; rooms come and go on it) ----------
 let conn = null, connP = null, searching = null;
@@ -241,6 +254,7 @@ function handleEvent(e) {
     const from = new THREE.Vector3(); (a.av.gun?.userData.muzzle || a.av.root).getWorldPosition(from);
     const dir = vec(e.ends[0]).sub(from).normalize();
     fx.muzzle(from, dir, e.w === 'shotgun' || e.w === 'sniper' ? 1.3 : 1);
+    fx.barrelSmoke(a.av.gun?.userData.muzzle, e.w === 'shotgun' || e.w === 'sniper' ? 1.2 : e.w === 'minigun' ? 0.12 : 0.3);
     for (const end of e.ends) { const p = vec(end); fx.tracer(from, p); if (!end[3]) fx.impact(p, dir.clone().negate()); }
     const d = camera.position.distanceTo(from);
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -269,6 +283,34 @@ function handleEvent(e) {
     if (e.k === me) { sfx.playKill(); const h = $('hitmarker'); h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 120); }
     killFeed(killer?.n || '?', victim?.n || '?', e.w, e.k === me || e.v === me, !!e.hs);
     if (e.k === me && e.hs) toast('🎯 HEADSHOT!', 1200);
+  } else if (e.t === 'wound' || e.t === 'sever') {
+    const limb = LIMB_OF[e.z], a = avatars.get(e.v), dir = new THREE.Vector3(...(e.dir || [0, 0, 1]));
+    if (a) {
+      a.av.disabled[limb] = true;
+      if (fx.gore) { if (e.t === 'sever') fx.damageSoldier(a.av, e.z, dir); else fx.woundMark(a.av, e.z, e.dir || [0, 0, 1]); }
+      else fx.poof?.(a.av.root.position.clone().setY(a.av.root.position.y + 1.2));
+    }
+    if (e.v === me) {
+      local.wounds[limb] = e.t === 'sever' ? 2 : 1; sfx.playHit(); flashPain(e.t === 'sever' ? 1 : 0.6);
+      const part = { armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' }[limb];
+      if (limb.startsWith('arm')) { dropExtraGun(); toast(`${part} ${e.t === 'sever' ? 'blown off' : 'hit'}: you can only carry one item now`, 2600); }
+      else toast(`${part} ${e.t === 'sever' ? 'blown off' : 'hit'}: you're limping`, 2200);
+      if (e.t === 'sever') toast('🩸 Bleeding out!', 2500);
+    }
+    if (e.k === me) { const h = $('hitmarker'); h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 90); }
+  } else if (e.t === 'slice') {
+    const a = avatars.get(e.v);
+    if (a && fx.gore) fx.sliceMark(a.av, e.z, e.at, e.dir);
+    sfx.playHit();
+    if (e.v === me) flashPain(0.5);
+    if (e.k === me) { const h = $('hitmarker'); h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 90); }
+  } else if (e.t === 'swing') {
+    const a = avatars.get(e.id); if (a) a.swingT = 0.35;
+  } else if (e.t === 'boom') {
+    const p = vec(e.at); fx.explosion(p);
+    const d = camera.position.distanceTo(p); sfx.playShot('shotgun', d * 0.5); sfx.playShot('sniper', d * 0.5);
+    if (d < 14) local.shake = Math.max(local.shake || 0, 1 - d / 14);
+    const m = nadeMeshes.get(e.id); if (m) { scene.remove(m); nadeMeshes.delete(e.id); }
   } else if (e.t === 'coins' && e.id === me) {
     if (!host.online) store.addCoins(e.n);      // online: the server's signed wallet update brings the coins
     refreshCoins(); coinPopup(e.n); sfx.playCoin();
@@ -292,17 +334,27 @@ function applySnap(s, isNet) {
       if (pl.a && pl.s !== local.seq) {           // (re)spawn: server picked our spawn point
         local.seq = pl.s; local.alive = true; local.p = { x: pl.x, y: pl.y, z: pl.z }; local.v = { x: 0, y: 0, z: 0 }; local.push = { x: 0, z: 0 };
         local.yaw = pl.yw; local.pitch = 0; local.recoil = 0; $('death').classList.add('hidden');
+        local.wounds = {}; resetLoadout();
       }
       if (!pl.a) local.alive = false;
+      local.wounds = pl.wd ? { ...pl.wd } : {}; local.nades = pl.gn ?? 2; local.bleeding = !!pl.bl;
       continue;
     }
     if (!pl.a) { const a = avatars.get(pl.id); if (a) dropAvatar(pl.id); continue; }
     const a = ensureAvatar(pl);
     a.buf.push({ t: now, x: pl.x, y: pl.y, z: pl.z, yw: pl.yw, pt: pl.pt });
     if (a.buf.length > 30) a.buf.shift();
-    a.pr = pl.pr; a.net = isNet;
+    a.pr = pl.pr; a.net = isNet; a.bl = pl.bl;
   }
   for (const id of [...avatars.keys()]) if (!seen.has(id)) dropAvatar(id);
+  // live grenades
+  const nids = new Set();
+  for (const [nid, x, y, z] of s.nd || []) {
+    nids.add(nid); let m = nadeMeshes.get(nid);
+    if (!m) { m = buildTool('grenade'); scene.add(m); nadeMeshes.set(nid, m); }
+    m.userData.to = [x, y, z]; if (!m.userData.placed) { m.position.set(x, y, z); m.userData.placed = true; }
+  }
+  for (const [nid, m] of nadeMeshes) if (!nids.has(nid)) { scene.remove(m); nadeMeshes.delete(nid); }
   // coins
   const cids = new Set();
   for (const [cid, x, y, z] of s.coins || []) {
@@ -326,11 +378,84 @@ function sampleRemote(a, delay) {
 
 // ---------- local player ----------
 function ownedList() { return WEAPON_IDS.filter(id => store.owns(id)); }
-function renderGunsBar() {
-  const owned = ownedList();
-  $('guns-bar').innerHTML = owned.map((id, i) => `<div class="${id === local.weapon ? 'on' : ''}">${MOBILE ? '' : (i + 1) + ' '}${esc(WEAPONS[id].name)}</div>`).join('');
+// ---- hotbar (Roblox-style): hand items = up to 2 guns (two hands; one if an arm is hit), then knife, frag grenade, grab tool ----
+const SLOT_ICON = { knife: '🔪', nade: '💣', grab: '✋' };
+function capacity() { return local.wounds.armL || local.wounds.armR ? 1 : 2; }
+function hotbar() { return [...local.guns.map(id => ({ k: 'gun', id })), { k: 'knife' }, { k: 'nade' }, { k: 'grab' }]; }
+function resetLoadout() {
+  const eq = store.owns(store.get().equipped) ? store.get().equipped : 'pistol';
+  local.guns = eq === 'pistol' ? ['rifle', 'pistol'] : [eq, eq === 'rifle' ? 'pistol' : 'rifle'];
+  local.guns = local.guns.slice(0, capacity());
+  selectSlot(0, true);
 }
-function switchWeapon(id) { if (!store.owns(id) || id === local.weapon) return; local.weapon = id; local.spin = 0; local.lastShot = local.now - 0.2; sfx.playClick(); renderGunsBar(); }
+function otherGun() { return local.guns.find(g => g !== local.weapon) || ''; }
+function carryWeight() { return local.guns.reduce((t, id) => t + (WEAPONS[id]?.weight || 0), 0); }
+function renderGunsBar() {
+  const bar = hotbar();
+  $('guns-bar').innerHTML = bar.map((it, i) => {
+    const on = i === local.slot, name = it.k === 'gun' ? WEAPONS[it.id].name : it.k === 'knife' ? 'Knife' : it.k === 'nade' ? `Frag ×${local.nades}` : 'Grab';
+    const dis = it.k === 'nade' && local.nades <= 0;
+    return `<div class="slot ${on ? 'on' : ''} ${dis ? 'dis' : ''}" data-i="${i}"><b>${i + 1}</b><span class="ic">${it.k === 'gun' ? gunIcon(it.id) : SLOT_ICON[it.k]}</span><span class="nm">${esc(name)}</span></div>`;
+  }).join('');
+  local.barKey = barKey();
+}
+function barKey() { return local.slot + '|' + local.guns.join() + '|' + local.nades; }
+function gunIcon(id) { return thumbs[id] ? `<img src="${thumbs[id]}" alt="">` : '🔫'; }
+function selectSlot(i, quiet = false) {
+  const bar = hotbar(), it = bar[i]; if (!it) return;
+  if (it.k === 'nade' && local.nades <= 0) return;
+  local.slot = i; local.held = it.k;
+  if (it.k === 'gun') { if (it.id !== local.weapon) { local.weapon = it.id; local.spin = 0; local.lastShot = local.now - 0.2; } }
+  if (!quiet) sfx.playClick();
+  renderGunsBar();
+}
+function switchWeapon(id) { const i = local.guns.indexOf(id); if (i >= 0) selectSlot(i); }
+$('guns-bar').addEventListener('pointerdown', (e) => { const el = e.target.closest('.slot'); if (!el || mode !== 'game') return; e.preventDefault(); e.stopPropagation(); selectSlot(Number(el.dataset.i)); });
+// dropped guns lying in the world (from a wounded arm); the grab tool picks them up
+const dropped = [];
+function dropGun(id, at) {
+  const g = buildGun(id); g.position.set(at.x, at.y + 1.4, at.z); g.rotation.set(0, Math.random() * 6, Math.PI / 2); scene.add(g);
+  const v = new THREE.Vector3(Math.random() - 0.5, 2, Math.random() - 0.5), fy = fx.floorY(at.x, at.y + 1, at.z) + 0.06;
+  const d = { id, g, v, fy }; dropped.push(d); return d;
+}
+function dropExtraGun() {
+  while (local.guns.length > capacity()) {
+    const keep = local.held === 'gun' ? local.weapon : local.guns[0], lose = local.guns.find(g => g !== keep) || local.guns[local.guns.length - 1];
+    local.guns.splice(local.guns.indexOf(lose), 1); dropGun(lose, local.p);
+    toast(`Dropped ${WEAPONS[lose].name}`, 1800);
+  }
+  if (local.held === 'gun' && !local.guns.includes(local.weapon)) local.weapon = local.guns[0];
+  const i = hotbar().findIndex(it => it.k === local.held && (it.k !== 'gun' || it.id === local.weapon)); selectSlot(Math.max(0, i), true);
+}
+function grabAction() {
+  const eye = new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye, local.p.z), f = camForward();
+  let best = null, bd = 3.8;
+  for (const d of dropped) { const to = d.g.position.clone().sub(eye), dist = to.length(); if (dist < bd && to.normalize().dot(f) > 0.55) { bd = dist; best = d; } }
+  if (!best) { toast('Nothing to grab here', 900); return; }
+  if (local.guns.includes(best.id)) { toast(`You already carry a ${WEAPONS[best.id].name}`, 1200); return; }
+  if (local.guns.length >= capacity()) { const lose = local.guns.includes(local.weapon) ? local.weapon : local.guns[0]; local.guns.splice(local.guns.indexOf(lose), 1, best.id); dropGun(lose, local.p); }
+  else local.guns.push(best.id);
+  scene.remove(best.g); dropped.splice(dropped.indexOf(best), 1); sfx.playClick();
+  local.weapon = best.id; selectSlot(local.guns.indexOf(best.id));
+  toast(`Picked up ${WEAPONS[best.id].name}`, 1200);
+}
+function knifeAction() {
+  if (local.now - local.lastMelee < 0.45) return; local.lastMelee = local.now;
+  const eye = [local.p.x, local.p.y + PLAYER.eye, local.p.z]; host.melee?.(eye, camForward().toArray());
+  vm.slash(); const me = avatars.get(host.myId); if (me) me.swingT = 0.35; sfx.playShot('pistol', 40);
+}
+function throwNade() {
+  if (local.nades <= 0 || local.now - local.lastNade < 1) return; local.lastNade = local.now;
+  const f = camForward(), o = new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye - 0.1, local.p.z).addScaledVector(f, 0.6);
+  const v = f.clone().multiplyScalar(15).add(new THREE.Vector3(local.v.x * 0.5, 4.5, local.v.z * 0.5));
+  host.grenade?.(o.toArray(), v.toArray()); vm.toss(); local.nades--; sfx.playClick();
+  if (local.held === 'nade' && local.nades <= 0) setTimeout(() => selectSlot(0, true), 400);
+  renderGunsBar();
+}
+function flashPain(k) { const p = $('pain'); if (!p) return; p.style.transition = 'none'; p.style.opacity = String(0.35 + k * 0.5); requestAnimationFrame(() => { p.style.transition = 'opacity 1.2s'; p.style.opacity = local.bleeding ? '0.25' : '0'; }); }
+/** gait: speed in units/s -> Soldier.pose speed (<=1 walk, >1 run up to 1.6) */
+const WALK = PLAYER.speed * 0.78, RUN_MAX = PLAYER.speed * 1.32;
+function gait(sp) { return sp <= WALK ? sp / WALK : 1 + 0.6 * Math.min(1, (sp - WALK) / (RUN_MAX - WALK)); }
 
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 function camForward() { return new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); }
@@ -358,14 +483,17 @@ function tryShoot(dt) {
   const eye = [local.p.x, local.p.y + PLAYER.eye, local.p.z];
   const target = aimPoint(w.range * 1.5);
   let d = [target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]; const L = Math.hypot(...d) || 1; d = d.map(x => x / L);
-  const spread = w.zoom ? (local.zoomed ? w.spread : w.hipSpread) : w.spread;
+  const oneHand = local.wounds.armL || local.wounds.armR;
+  const spread = (w.zoom ? (local.zoomed ? w.spread : w.hipSpread) : w.spread) * (oneHand ? 1.8 : 1);
   const ds = []; for (let i = 0; i < w.pellets; i++) ds.push(spreadDir(d, spread));
   // lag compensation: tell the server what time we were SEEING (remote avatars are drawn ~110 ms in the past)
   const vt = snap ? snap.tm + (performance.now() - lastSnapAt) - (host.online ? 110 : 0) : null;
   host.shoot(eye, ds, w.id, vt);
   // local feel: muzzle flash, tracers, impacts, recoil (camera kick + arm/gun kick), sound
   const me = avatars.get(host.myId);
-  const from = new THREE.Vector3(); if (me?.av.gun && !local.zoomed) me.av.gun.userData.muzzle.getWorldPosition(from); else from.set(eye[0], eye[1] - 0.25, eye[2]).addScaledVector(camForward(), 0.6);
+  const fp = local.view === 'fp' && !local.zoomed, muzzleObj = fp ? vm.muzzle : me?.av.gun?.userData.muzzle;
+  const from = new THREE.Vector3(); if (muzzleObj && !local.zoomed) { (fp ? camera : muzzleObj).updateMatrixWorld(true); muzzleObj.getWorldPosition(from); } else from.set(eye[0], eye[1] - 0.25, eye[2]).addScaledVector(camForward(), 0.6);
+  fx.barrelSmoke(muzzleObj, w.id === 'shotgun' || w.id === 'sniper' ? 1.2 : w.id === 'minigun' ? 0.12 : w.id === 'pistol' ? 0.45 : 0.3);
   fx.muzzle(from, vec(d), w.id === 'shotgun' || w.id === 'sniper' ? 1.4 : w.id === 'minigun' ? 0.8 : 1);
   for (const dd of ds) {
     let t = rayWorld(MAPS[worldId], eye, dd, w.range), hitPlayer = false;
@@ -373,7 +501,7 @@ function tryShoot(dt) {
     const end = new THREE.Vector3(eye[0] + dd[0] * t, eye[1] + dd[1] * t, eye[2] + dd[2] * t);
     fx.tracer(from, end); if (!hitPlayer && t < w.range) fx.impact(end, vec(dd).negate());
   }
-  local.pitch += w.recoil; local.recoil += w.recoil * 0.6; local.yaw += (Math.random() - 0.5) * w.recoil * 0.6; local.kick = Math.min(1.2, local.kick + w.kick * 2);
+  const rk = oneHand ? 1.5 : 1; local.pitch += w.recoil * rk; local.recoil += w.recoil * 0.6 * rk; local.yaw += (Math.random() - 0.5) * w.recoil * 0.6; local.kick = Math.min(1.2, local.kick + w.kick * 2);
   if (w.pushBack) { local.push.x += Math.sin(local.yaw) * w.pushBack; local.push.z += Math.cos(local.yaw) * w.pushBack; }
   sfx.playShot(w.sound);
   if (me) me.kick = Math.min(1.2, (me.kick || 0) + w.kick * 2);
@@ -382,7 +510,7 @@ function tryShoot(dt) {
 function updateLocal(dt) {
   const s = store.get().settings, w = WEAPONS[local.weapon];
   // look
-  const look = input.takeLook();
+  const look = input.takeLook(); local.lastLook = look;
   const zoomMul = local.zoomed ? 1 / w.zoom : 1;
   const sens = (MOBILE ? 0.0018 * s.touchSens : 0.0022 * s.sens) * zoomMul;
   local.yaw -= look.dx * sens; local.pitch += (s.invertY ? 1 : -1) * look.dy * sens;
@@ -390,21 +518,33 @@ function updateLocal(dt) {
   if (local.recoil > 0) { const r = Math.min(local.recoil, dt * (local.recoil * 10 + 0.05)); local.pitch -= r; local.recoil -= r; }
   local.pitch = Math.max(-1.35, Math.min(1.35, local.pitch));
   local.kick = Math.max(0, local.kick - dt * 7);
-  // weapon switching
-  if (input.switchTo != null) { const id = ownedList()[input.switchTo]; if (id) switchWeapon(id); input.switchTo = null; }
-  if (input.cycle) { const o = ownedList(), i = o.indexOf(local.weapon); switchWeapon(o[(i + (input.cycle > 0 ? 1 : o.length - 1)) % o.length]); input.cycle = 0; }
-  local.zoomed = !!(w.zoom && input.zoom && local.alive && snap?.phase === 'round');
-  if (!local.alive || snap?.phase !== 'round') { sfx.minigunMotor(0); local.spin = 0; return; }
-  // movement (walk only — no sprint)
-  const m = input.readMove(), sp = PLAYER.speed * (w.moveMul || 1) * (local.zoomed ? 0.6 : 1);
+  // hotbar switching (1-n keys, wheel / Q cycles, taps on the bar)
+  if (input.switchTo != null) { selectSlot(input.switchTo); input.switchTo = null; }
+  if (input.cycle) { const n = hotbar().length; let i = local.slot; for (let k = 0; k < n; k++) { i = (i + (input.cycle > 0 ? 1 : n - 1)) % n; if (hotbar()[i].k !== 'nade' || local.nades > 0) break; } selectSlot(i); input.cycle = 0; }
+  if (input.viewToggle) { input.viewToggle = false; local.view = local.view === 'fp' ? 'tp' : 'fp'; toast(local.view === 'fp' ? 'First person' : 'Third person', 900); }
+  if (barKey() !== local.barKey) renderGunsBar();
+  local.zoomed = !!(local.held === 'gun' && w.zoom && input.zoom && local.alive && snap?.phase === 'round');
+  if (!local.alive || snap?.phase !== 'round') { sfx.minigunMotor(0); local.spin = 0; input.nade = false; return; }
+  if (input.nade) { input.nade = false; throwNade(); }
+  // movement: walk, or sprint (Shift / RUN). Run speed and gait depend on how many / how heavy the carried guns are; leg wounds limp.
+  const m = input.readMove();
+  local.sprint = input.sprinting && m.y > 0.3 && !local.zoomed && !(local.held === 'gun' && input.firing);
+  const legs = (local.wounds.legL === 2 ? 0.35 : local.wounds.legL ? 0.6 : 1) * (local.wounds.legR === 2 ? 0.35 : local.wounds.legR ? 0.6 : 1);
+  const heavy = Math.max(0.6, 1 - 0.22 * carryWeight());
+  const base = local.sprint ? Math.max(WALK * 1.08, RUN_MAX * heavy) : WALK * (1 - 0.08 * Math.max(0, carryWeight() - 1));
+  const sp = base * (local.held === 'gun' ? (w.moveMul || 1) : 1) * (local.zoomed ? 0.6 : 1) * legs;
   const fx_ = -Math.sin(local.yaw), fz = -Math.cos(local.yaw), rx = Math.cos(local.yaw), rz = -Math.sin(local.yaw);
   local.v.x = (fx_ * m.y + rx * m.x) * sp + local.push.x; local.v.z = (fz * m.y + rz * m.x) * sp + local.push.z;
   local.push.x *= Math.max(0, 1 - dt * 6); local.push.z *= Math.max(0, 1 - dt * 6);
   if (input.wantsJump() && local.grounded) local.v.y = PLAYER.jump;
   local.grounded = moveBody(MAPS[worldId], local.p, local.v, dt);
-  local.moving = Math.hypot(m.x, m.y);
-  host.sendState({ p: [local.p.x, local.p.y, local.p.z], yaw: local.yaw, pitch: local.pitch, w: local.weapon, seq: local.seq });
-  tryShoot(dt);
+  local.moving = Math.hypot(m.x, m.y); local.speedNow = local.moving * sp;
+  host.sendState({ p: [local.p.x, local.p.y, local.p.z], yaw: local.yaw, pitch: local.pitch, w: local.weapon, seq: local.seq, h: local.held, sec: otherGun() });
+  if (local.held === 'gun') { if (!local.sprint) tryShoot(dt); else { input.takeFirePressed(); if (local.spin) { local.spin = 0; sfx.minigunMotor(0); } } }
+  else {
+    if (local.spin) { local.spin = 0; sfx.minigunMotor(0); }
+    if (input.takeFirePressed() || (local.held === 'knife' && input.firing)) { if (local.held === 'knife') knifeAction(); else if (local.held === 'nade') throwNade(); else if (local.held === 'grab') grabAction(); }
+  }
 }
 
 function updateCamera(dt) {
@@ -418,7 +558,16 @@ function updateCamera(dt) {
     const back = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion).multiplyScalar(6);
     camera.position.copy(eye).add(back).add(new THREE.Vector3(0, 1.5, 0)); camera.lookAt(eye.x, eye.y - 1.5, eye.z); return;
   }
+  local.shake = Math.max(0, (local.shake || 0) - dt * 1.5);
+  if (local.shake) { camera.rotation.x += (Math.random() - 0.5) * local.shake * 0.05; camera.rotation.y += (Math.random() - 0.5) * local.shake * 0.05; }
   if (local.zoomed) { camera.position.copy(eye).addScaledVector(camForward(), 0.3); return; }
+  if (local.view === 'fp') {                 // first person: eye height with a gentle walk/run head bob
+    local.bobT = (local.bobT || 0) + dt * (local.speedNow || 0) * 1.25;
+    const bob = Math.min(1, (local.speedNow || 0) / WALK);
+    camera.position.copy(eye).add(new THREE.Vector3(Math.cos(local.bobT) * 0.035 * bob, Math.abs(Math.sin(local.bobT)) * 0.06 * bob - 0.03 * bob, 0).applyQuaternion(camera.quaternion));
+    camera.position.addScaledVector(camForward().setY(0).normalize(), 0.12);
+    return;
+  }
   const off = new THREE.Vector3(1.45, 0.6, 4.6).applyQuaternion(camera.quaternion);
   const dist = off.length(), dir = off.clone().normalize();
   const t = rayWorld(MAPS[worldId], eye.toArray(), dir.toArray(), dist + 0.3);
@@ -430,10 +579,11 @@ function updateAvatars(dt) {
   // me
   const meSnap = snap?.pl.find(p => p.id === host.myId);
   if (meSnap && local.alive) {
-    const a = ensureAvatar({ ...meSnap, w: local.weapon });
+    const a = ensureAvatar({ ...meSnap, w: local.weapon, h: local.held === 'gun' ? undefined : local.held, sc: otherGun(), gn: local.nades, wd: local.wounds });
     a.av.root.position.set(local.p.x, local.p.y, local.p.z); a.av.root.rotation.y = local.yaw + Math.PI;
-    a.av.root.visible = !local.zoomed;
-    a.av.pose(dt, { speed: local.moving || 0, pitch: local.pitch, air: !local.grounded, kick: local.kick });
+    a.av.root.visible = !local.zoomed && local.view !== 'fp';
+    a.av.pose(dt, { speed: gait(local.speedNow || 0), pitch: local.pitch, air: !local.grounded, kick: local.kick });
+    knifeSwing(a, dt);
     if (a.av.gun?.userData.spinner) a.av.gun.userData.spinner.rotation.z += dt * 40 * (local.spin / (WEAPONS[local.weapon].spinUp || 1));
     blink(a, meSnap.pr);
   }
@@ -443,13 +593,30 @@ function updateAvatars(dt) {
     const r = a.av.root, prev = r.position.clone();
     r.position.set(s.x, s.y, s.z); r.rotation.y = s.yw + Math.PI;
     const sp = Math.hypot(r.position.x - prev.x, r.position.z - prev.z) / Math.max(dt, 1e-3);
-    a.speed += (Math.min(1, sp / PLAYER.speed) - a.speed) * Math.min(1, dt * 10);
+    a.speed += (gait(Math.min(RUN_MAX, sp)) - a.speed) * Math.min(1, dt * 8);
     a.kick = Math.max(0, (a.kick || 0) - dt * 7);
     a.av.pose(dt, { speed: a.speed, pitch: s.pt, air: s.y > 0.05 && Math.abs(r.position.y - prev.y) > 0.001, kick: a.kick });
+    knifeSwing(a, dt);
+    if (a.bl && fx.gore) { a.dripT = (a.dripT || 0) - dt; if (a.dripT <= 0) { a.dripT = 0.28; fx.drip(r.position.x + (Math.random() - 0.5) * 0.4, fx.floorY(r.position.x, r.position.y + 1, r.position.z), r.position.z + (Math.random() - 0.5) * 0.4, 0.06 + Math.random() * 0.12); } }
     if (a.av.gun?.userData.spinner) a.av.gun.userData.spinner.rotation.z += dt * 30;
     blink(a, a.pr);
   }
   for (const a of avatars.values()) a.av.updateCharm?.(dt);
+  // grenades in flight (smoothed toward the latest snapshot), dropped guns settling
+  for (const m of nadeMeshes.values()) { const t = m.userData.to; if (t) { m.position.x += (t[0] - m.position.x) * Math.min(1, dt * 18); m.position.y += (t[1] - m.position.y) * Math.min(1, dt * 18); m.position.z += (t[2] - m.position.z) * Math.min(1, dt * 18); m.rotation.x += dt * 8; } }
+  for (const d of dropped) { if (d.v) { d.v.y -= 20 * dt; d.g.position.addScaledVector(d.v, dt); if (d.g.position.y <= d.fy) { d.g.position.y = d.fy; d.v = null; } } }
+  // my own blood trail while bleeding / wounded
+  if (local.alive && local.bleeding && fx.gore) { local.dripT = (local.dripT || 0) - dt; if (local.dripT <= 0) { local.dripT = 0.3; fx.drip(local.p.x + (Math.random() - 0.5) * 0.4, fx.floorY(local.p.x, local.p.y + 1, local.p.z), local.p.z + (Math.random() - 0.5) * 0.4, 0.06 + Math.random() * 0.12); } }
+  // first-person hands + item
+  const inRound = mode === 'game' && snap?.phase === 'round';
+  vm.setItem(local.held, local.weapon);
+  vm.update(dt, { kick: local.kick, moving: Math.min(1, (local.speedNow || 0) / WALK), sprint: local.sprint ? 1 : 0, look: local.lastLook || { dx: 0, dy: 0 }, disabled: { armL: !!local.wounds.armL, armR: !!local.wounds.armR },
+    visible: inRound && local.alive && local.view === 'fp' && !local.zoomed });
+  if (vm.item?.userData.spinner) vm.item.userData.spinner.rotation.z += dt * 40 * (local.spin / (WEAPONS[local.weapon].spinUp || 1));
+}
+function knifeSwing(a, dt) {
+  if (!a.swingT) return; a.swingT = Math.max(0, a.swingT - dt);
+  const k = Math.sin((1 - a.swingT / 0.35) * Math.PI); a.av.bones.armR.rotateX(-1.5 * k); a.av.bones.armR.rotateZ(0.6 * k);
 }
 function blink(a, on) { a.av.root.traverse(o => { if (o.isMesh) o.visible = !on || Math.floor(performance.now() / 120) % 2 === 0; }); }
 
@@ -463,7 +630,9 @@ function updateHud(dt) {
   else if (!$('pause').classList.contains('hidden')) { /* keep pause */ }
   else show(null);
   const inRound = s.phase === 'round';
-  for (const id of ['hud-timer', 'hud-map', 'hud-kills', 'mini-board', 'guns-bar', 'crosshair']) $(id).style.visibility = inRound ? '' : 'hidden';
+  for (const id of ['hud-timer', 'hud-map', 'hud-kills', 'mini-board', 'guns-bar', 'crosshair', 'hud-limbs']) $(id).style.visibility = inRound ? '' : 'hidden';
+  const W = local.wounds, lab = (l, n) => W[l] ? `<span class="${W[l] === 2 ? 'gone' : 'hurt'}">${n} ${W[l] === 2 ? 'LOST' : 'HIT'}</span>` : '';
+  $('hud-limbs').innerHTML = local.alive ? [lab('armL', 'L arm'), lab('armR', 'R arm'), lab('legL', 'L leg'), lab('legR', 'R leg'), local.bleeding ? '<span class="gone">🩸 BLEEDING OUT</span>' : '', local.sprint ? '<span class="run">RUNNING</span>' : ''].join('') : '';
   $('hud-timer').textContent = fmtTime(s.left);
   $('hud-map').textContent = MAPS[s.map]?.name || '';
   $('hud-kills').textContent = `${me?.k || 0} kills`;
@@ -488,6 +657,7 @@ let last = performance.now(), fpsAcc = 0, fpsN = 0;
 function frame() {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
   local.now += dt;
+  if (mode !== 'game') vm.group.visible = false;
   if (mode === 'menu') menuFrame(dt);
   else if (mode === 'sandbox') sandboxFrame(dt);
   else if (host) {
@@ -509,6 +679,7 @@ function frame() {
 
 // ---------- wiring ----------
 $('btn-play').onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame('ffa'); };
+$('btn-war').onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame('war'); };
 document.querySelectorAll('#mm-bar .mm').forEach(b => b.onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame(b.dataset.mode); });
 $('btn-search-cancel').onclick = () => { sfx.playClick(); searching = null; conn?.send({ t: 'cancel' }); enterMenu(); };
 $('btn-conn-offline').onclick = () => { sfx.playClick(); offlineGame('ffa'); };

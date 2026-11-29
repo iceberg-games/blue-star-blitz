@@ -418,7 +418,7 @@ export class FX {
     av.root.updateMatrixWorld(true);
     const c = new THREE.Vector3(); av.bones.torso.getWorldPosition(c);
     if (!this.gore) { this.poof(av.root.position); av.root.parent?.remove(av.root); return; }
-    const parts = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];
+    const parts = av.isSoldier ? ['head', 'torso', 'abdomen', 'armL', 'armR', 'foreL', 'foreR', 'legL', 'legR', 'shinL', 'shinR'] : ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];
     for (const k of parts) {
       const mesh = av.meshes[k]; if (!mesh) continue;
       const geo = mesh.geometry; geo.computeBoundingBox(); const bb = geo.boundingBox, size = new THREE.Vector3(); bb.getSize(size); size.multiply(mesh.getWorldScale(new THREE.Vector3()));
@@ -488,6 +488,80 @@ export class FX {
       s.position.copy(p); const v = new THREE.Vector3(rand(-2, 2), rand(1, 3.5), rand(-2, 2));
       this.add(s, 0.5, (it, dt, k) => { v.y -= 6 * dt; s.position.addScaledVector(v, dt); s.scale.setScalar(0.25 * k); s.material.opacity = k; });
     }
+  }
+
+  // ---------- barrel smoke / steam wisps: thin curling grey wisps rise from the muzzle for a while after firing ----------
+  barrelSmoke(muzzleObj, heat = 1) {
+    if (!muzzleObj) return;
+    const st = muzzleObj.userData.smoke || (muzzleObj.userData.smoke = { heat: 0, acc: 0, active: false });
+    st.heat = Math.min(3, st.heat + heat);
+    if (st.active) return; st.active = true;
+    const wp = new THREE.Vector3();
+    this.add(new THREE.Object3D(), 60, (it, dt) => {
+      st.heat = Math.max(0, st.heat - dt * 0.55); st.acc += dt;
+      if (!muzzleObj.parent || st.heat <= 0.02) { it.life = 0; return; }
+      const every = 0.07 / Math.min(1, st.heat + 0.2);
+      if (st.acc < every) return; st.acc = 0;
+      muzzleObj.getWorldPosition(wp);
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, color: '#d8dadc', transparent: true, depthWrite: false, opacity: 0 }));
+      s.position.copy(wp); const v = new THREE.Vector3(rand(-0.08, 0.08), rand(0.35, 0.6), rand(-0.08, 0.08)), ph = rand(0, 6), a0 = Math.min(0.32, 0.1 + st.heat * 0.1);
+      this.add(s, rand(1.6, 2.4), (it2, dt2, k) => {
+        const t = it2.max - it2.life; v.x += Math.sin(t * 3 + ph) * dt2 * 0.25; v.z += Math.cos(t * 2.4 + ph) * dt2 * 0.25; v.y *= 1 - dt2 * 0.25;
+        s.position.addScaledVector(v, dt2); s.scale.setScalar(0.06 + t * 0.22); s.material.opacity = a0 * Math.min(1, t * 6) * k; s.material.rotation += dt2 * 0.6;
+      });
+    }, () => { st.active = false; });
+  }
+  /** Frag grenade explosion: flash, fireball, dust + smoke column, debris, scorch. */
+  explosion(p) {
+    const light = new THREE.PointLight('#ffb060', 30, 18, 2); light.position.copy(p).add(new THREE.Vector3(0, 0.6, 0));
+    this.add(light, 0.35, (it, dt, k) => { light.intensity = 30 * k; });
+    for (let i = 0; i < 14; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+      s.position.copy(p); const v = new THREE.Vector3(rand(-1, 1), rand(0.3, 1.4), rand(-1, 1)).multiplyScalar(rand(2, 5));
+      this.add(s, rand(0.25, 0.45), (it, dt, k) => { s.position.addScaledVector(v, dt); v.multiplyScalar(1 - dt * 4); s.scale.setScalar(1.2 + (1 - k) * 2.6); s.material.opacity = k; });
+    }
+    for (let i = 0; i < 22; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, color: i % 3 ? '#5b5148' : '#3a342e', transparent: true, depthWrite: false }));
+      s.position.copy(p); const v = new THREE.Vector3(rand(-1, 1), rand(0.4, 1.6), rand(-1, 1)).multiplyScalar(rand(1.5, 4));
+      this.add(s, rand(2.5, 4.5), (it, dt, k) => { s.position.addScaledVector(v, dt); v.multiplyScalar(1 - dt * 1.6); v.y += dt * 0.4; s.scale.setScalar(1 + (1 - k) * 5); s.material.opacity = 0.75 * k; });
+    }
+    const dm = new THREE.MeshStandardMaterial({ color: '#3a2c20', roughness: 1 });
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(rand(0.05, 0.16), rand(0.05, 0.12), rand(0.05, 0.16)), dm); m.position.copy(p);
+      const v = new THREE.Vector3(rand(-1, 1), rand(0.8, 2), rand(-1, 1)).multiplyScalar(rand(3, 8)), fy = this.floorY(p.x, p.y + 0.5, p.z);
+      this.add(m, rand(1.2, 2.2), (it, dt, k) => { v.y -= 20 * dt; m.position.addScaledVector(v, dt); if (m.position.y < fy) { m.position.y = fy; v.set(0, 0, 0); } m.rotation.x += dt * 9; });
+    }
+    const sc = new THREE.Mesh(new THREE.CircleGeometry(1.6, 20), new THREE.MeshBasicMaterial({ color: '#15110d', transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+    sc.rotation.x = -Math.PI / 2; sc.position.set(p.x, this.floorY(p.x, p.y + 0.5, p.z) + 0.02, p.z); this.add(sc, 60, (it, dt, k) => { sc.material.opacity = 0.7 * Math.min(1, k * 4); });
+  }
+  _partBone(av, zone) { const B = av.bones; return ({ armL: B.foreL, armR: B.foreR, uarmL: B.armL, uarmR: B.armR, legL: B.shinL, legR: B.shinR, thighL: B.legL, thighR: B.legR, head: B.head, top: B.head })[zone] || B.torso; }
+  /** Knife slice: a visible open cut on the struck body part (stays on the body), plus a spurt. */
+  sliceMark(av, zone, at, dir) {
+    if (!this.gore || !av?.bones) return;
+    const bone = this._partBone(av, zone); if (!bone || bone.userData.severed && !bone.parent) return;
+    bone.updateMatrixWorld(true);
+    const lp = bone.worldToLocal(new THREE.Vector3(...at));
+    // push the cut onto the part's surface (parts are ~0.05-0.17 m in radius around the bone axis)
+    const rad = bone === av.bones.torso ? 0.15 : bone === av.bones.head ? 0.1 : 0.065, hz = Math.hypot(lp.x, lp.z) || 1;
+    lp.x = lp.x / hz * rad; lp.z = lp.z / hz * rad;
+    if (bone === av.bones.torso) lp.y = Math.max(0.05, Math.min(0.45, lp.y)); else if (bone === av.bones.head) lp.y = Math.max(0.04, Math.min(0.2, lp.y)); else lp.y = Math.max(-0.28, Math.min(-0.03, lp.y));
+    const g = new THREE.Group(); g.position.copy(lp); g.lookAt(lp.clone().multiplyScalar(2)); g.rotateZ(rand(-0.9, 0.9));
+    const cut = new THREE.Mesh(new THREE.BoxGeometry(rand(0.07, 0.11), 0.014, 0.012), this.bloodMat); g.add(cut);
+    const flesh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.005, 0.014), new THREE.MeshStandardMaterial({ color: '#e7a4a0', roughness: 0.5 })); flesh.position.z = 0.002; g.add(flesh);
+    bone.add(g);
+    const wp = new THREE.Vector3(); g.getWorldPosition(wp);
+    this.spray(wp, new THREE.Vector3(...dir).negate().setY(0.4).normalize(), 7); this.splatter(wp, new THREE.Vector3(...dir), 5, 0.7);
+    this.bleed(g, 14, 0.5);
+    return g;
+  }
+  /** Gunshot wound on a limb (not severed): bullet hole + persistent drip. */
+  woundMark(av, zone, dir) {
+    if (!this.gore || !av?.bones) return;
+    const bone = this._partBone(av, zone); bone.updateMatrixWorld(true);
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), this.bloodMat); hole.position.set(rand(-0.04, 0.04), -0.12, 0.06); bone.add(hole);
+    const wp = new THREE.Vector3(); hole.getWorldPosition(wp);
+    this.spray(wp, new THREE.Vector3(...dir).setY(0.3).normalize(), 10); this.splatter(wp, new THREE.Vector3(...dir), 8, 1); this.decals(wp, new THREE.Vector3(...dir), 2);
+    this.bleed(hole, 40, 0.3);
   }
 
   update(dt) {

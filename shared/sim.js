@@ -123,6 +123,8 @@ export class Sim {
   setState(id, s) {
     const pl = this.players.get(id); if (!pl || pl.bot) return;
     if (s.w && WEAPONS[s.w]) pl.weapon = s.w;
+    if (['gun', 'knife', 'nade', 'grab'].includes(s.h)) pl.held = s.h;
+    if (typeof s.sec === 'string' && (WEAPONS[s.sec] || s.sec === '')) pl.sec = s.sec;
     if (typeof s.yaw === 'number') pl.yaw = s.yaw;
     if (typeof s.pitch === 'number') pl.pitch = Math.max(-1.5, Math.min(1.5, s.pitch));
     if (!pl.alive || s.seq !== pl.seq || !Array.isArray(s.p)) return;
@@ -366,7 +368,7 @@ export class Sim {
       tm: Math.round(this.time * 1000), phase: this.phase, left: Math.max(0, Math.round((this.phaseEnds - this.time) * 10) / 10),
       map: this.mapId,
       pl: [...this.players.values()].map(p => ({ id: p.id, n: p.name, b: p.bot ? 1 : 0, x: r(p.p.x), y: r(p.p.y), z: r(p.p.z),
-        yw: r(p.yaw), pt: r(p.pitch), w: p.weapon, a: p.alive ? 1 : 0, k: p.kills, d: p.deaths, s: p.seq, pr: this.time < p.protectUntil ? 1 : 0, lk: p.look, tm: p.team, wd: p.wounds && Object.keys(p.wounds).length ? p.wounds : undefined, bl: p.bleedOutAt ? 1 : 0, gn: p.nades ?? 2 })),
+        yw: r(p.yaw), pt: r(p.pitch), w: p.weapon, a: p.alive ? 1 : 0, k: p.kills, d: p.deaths, s: p.seq, pr: this.time < p.protectUntil ? 1 : 0, lk: p.look, tm: p.team, wd: p.wounds && Object.keys(p.wounds).length ? p.wounds : undefined, bl: p.bleedOutAt ? 1 : 0, gn: p.nades ?? 2, h: p.held && p.held !== 'gun' ? p.held : undefined, sc: p.sec || undefined })),
       nd: this.nades.map(n => [n.id, r(n.p.x), r(n.p.y), r(n.p.z)]),
       mode: this.cfg.mode, ts: this.cfg.teams ? this.teamScores() : null, kl: this.cfg.killLimit,
       coins: [...this.coins.values()].map(c => [c.id, r(c.x), r(c.y), r(c.z)]),

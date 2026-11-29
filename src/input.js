@@ -1,6 +1,6 @@
 // PC: WASD + mouse look (pointer lock), left click shoot, right click scope (sniper), Space jump, 1-5 / wheel switch.
 // Mobile: left joystick (adapted from Iceberg ui/touchControls.js), drag-to-look on the right, SHOOT, ZOOM, JUMP, gun switch.
-// No sprint on purpose.
+// Sprint: Shift (PC) or the RUN toggle (mobile). G = throw grenade, V = first/third person. Hotbar: 1-9 or tap the slots.
 export class Input {
   constructor(canvas, { mobile }) {
     this.canvas = canvas; this.mobile = mobile;
@@ -10,7 +10,9 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT') return;
       this.keys.add(e.code);
-      if (/^Digit[1-5]$/.test(e.code)) this.switchTo = Number(e.code.slice(5)) - 1;
+      if (/^Digit[1-9]$/.test(e.code)) this.switchTo = Number(e.code.slice(5)) - 1;
+      if (e.code === 'KeyG') this.nade = true;
+      if (e.code === 'KeyV') this.viewToggle = true;
       if (e.code === 'KeyQ') this.cycle = 1;
       if (e.code === 'Tab') { this.scoreboard = true; e.preventDefault(); }
     });
@@ -39,6 +41,7 @@ export class Input {
     return { x, y };
   }
   takeLook() { const l = { ...this.look }; this.look.dx = this.look.dy = 0; return l; }
+  get sprinting() { return this.sprintToggle || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'); }
   wantsJump() { const j = this.jump || this.keys.has('Space'); this.jump = false; return j; }
   takeFirePressed() { const f = this.firePressed; this.firePressed = false; return f; }
   showTouch(on, { sniper = false } = {}) { if (this.touchEl) { this.touchEl.classList.toggle('hidden', !on); this.zoomBtn.classList.toggle('hidden', !sniper); } }
@@ -50,7 +53,7 @@ export class Input {
       <button class="tbtn tshoot" id="touch-shoot">SHOOT</button>
       <button class="tbtn tzoom hidden" id="touch-zoom">ZOOM</button>
       <button class="tbtn tjump" id="touch-jump">JUMP</button>
-      <button class="tbtn tswap" id="touch-swap">GUN</button>
+      <button class="tbtn tswap" id="touch-swap">RUN</button>
       <button class="tbtn tboard" id="touch-board">☰</button>`;
     document.body.append(ui); this.touchEl = ui; this.zoomBtn = ui.querySelector('#touch-zoom');
     const stick = ui.querySelector('#touch-stick'), knob = stick.firstElementChild;
@@ -80,7 +83,7 @@ export class Input {
     shoot.addEventListener('pointerup', shootUp); shoot.addEventListener('pointercancel', shootUp);
     this.zoomBtn.addEventListener('pointerdown', (e) => { this.zoom = !this.zoom; this.zoomBtn.classList.toggle('on', this.zoom); e.preventDefault(); });
     ui.querySelector('#touch-jump').addEventListener('pointerdown', (e) => { this.jump = true; e.preventDefault(); });
-    ui.querySelector('#touch-swap').addEventListener('pointerdown', (e) => { this.cycle = 1; e.preventDefault(); });
+    const run = ui.querySelector('#touch-swap'); run.addEventListener('pointerdown', (e) => { this.sprintToggle = !this.sprintToggle; run.classList.toggle('on', this.sprintToggle); e.preventDefault(); });
     const board = ui.querySelector('#touch-board');
     board.addEventListener('pointerdown', (e) => { this.scoreboard = !this.scoreboard; e.preventDefault(); });
   }

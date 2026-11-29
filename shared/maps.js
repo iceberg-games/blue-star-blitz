@@ -160,7 +160,7 @@ function buildTrenches() {
     boxes, open, stepH, n, cell, H, ports, floor,
     spawns: floor.filter((_, k) => k % 9 === 0).map(([x, z]) => [x, z]),
     teamSpawns: [team(z => z > 26), team(z => z < -26)],
-    coins: [], navStep: 1.3, navR: 0.5, navOrigin: -size / 2 + cell / 2,
+    coinSpots: [], navStep: 1.3, navR: 0.5, navOrigin: -size / 2 + cell / 2,
   };
 }
 MAPS.trenches = buildTrenches();

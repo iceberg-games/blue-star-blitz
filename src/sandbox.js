@@ -1,6 +1,7 @@
-// Sandbox yard: spawn R6 dummies and drop them in the SHREDDER or under the CRUSHER. Clean Up clears the mess.
+// Sandbox yard: spawn soldier dummies and drop them in the SHREDDER or under the CRUSHER. Clean Up clears the mess.
 import * as THREE from 'three';
-import { Avatar, lookForId } from './avatar.js';
+import { Soldier } from './soldier.js';
+import { buildGun } from './guns.js';
 
 const SHRED = new THREE.Vector3(-5, 0, -2), CRUSH = new THREE.Vector3(5, 0, -2);
 export class Sandbox {
@@ -44,8 +45,7 @@ export class Sandbox {
   enter() { if (!this.group) this.build(); this.group.visible = true; while (this.dummies.length < 3) this.spawn(); }
   exit() { if (this.group) this.group.visible = false; for (const d of this.dummies) this.scene.remove(d.av.root); this.dummies = []; this.fx.cleanUp(); }
   spawn(moving = false) {
-    const TORSOS = ['#3d7bd9', '#d62828', '#2fb46c', '#f28c28', '#8e44ad', '#1abc9c'];
-    const av = new Avatar({ skin: '#f5cd30', torso: TORSOS[this.n++ % TORSOS.length], legs: '#4a9e4a', shirt: 'shirt_plain', pants: 'pants_plain', hat: 'none', acc: 'none', charm: 'none' }); const i = this.dummies.length;
+    const av = new Soldier({ team: this.n++ % 2 }); const i = this.dummies.length;   // soldier and evil-team dummies, alternating
     av.root.position.set(-2 + i * 2, 0, 3); av.root.rotation.y = Math.PI; this.scene.add(av.root);
     const d = { av, state: moving ? 'wander' : 'idle', moving, t: 0, goal: null }; this.dummies.push(d); return d;
   }
@@ -119,7 +119,7 @@ export class Sandbox {
         }
       } else if (d.state === 'toCrush') {   // walk-slide onto the plate, then the press slams down
         const k = Math.min(1, d.t / 0.8);
-        R.position.lerpVectors(d.from, CRUSH.clone().add(new THREE.Vector3(0, 0.1, 0)), k); d.av.pose(dt, { speed: 8, pitch: 0 });
+        R.position.lerpVectors(d.from, CRUSH.clone().add(new THREE.Vector3(0, 0.1, 0)), k); d.av.pose(dt, { speed: 1.6, pitch: 0 });
         if (k >= 1) { d.state = 'pressing'; d.t = 0; }
       } else if (d.state === 'pressing') {
         const top = 5.2, low = 0.1 + 3.2 * 0.14;   // the plate stops on the flattened body

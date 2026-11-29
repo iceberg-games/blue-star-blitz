@@ -107,3 +107,28 @@ export function buildGun(id) {
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
+
+/** Hand tools for the hotbar, same conventions as guns (grip at origin, blade/front along +Z, built in meters, scaled S). */
+export function buildTool(id) {
+  mats(); const g = new THREE.Group(); g.name = 'tool:' + id;
+  let fore = new THREE.Vector3(0, -0.05, -0.02);
+  if (id === 'knife') {                            // combat knife: black grip, guard, clip-point steel blade
+    const blade = new THREE.MeshStandardMaterial({ color: '#b9bec4', roughness: 0.22, metalness: 0.95 });
+    cyl(g, M.poly, 0.014, 0.12, 0, 0, -0.01, 10, 0.016);
+    for (let i = 0; i < 5; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.0155, 0.002, 4, 12), M.poly); r.position.set(0, 0, -0.06 + i * 0.022); g.add(r); }
+    box(g, M.steel, 0.012, 0.05, 0.008, 0, 0, 0.055);
+    prof(g, blade, [[0.06, -0.012], [0.2, -0.01], [0.235, 0.012], [0.2, 0.008], [0.16, 0.016], [0.06, 0.018]], 0.004);
+    box(g, M.blued, 0.0045, 0.004, 0.13, 0, 0.012, 0.13);
+    const m = new THREE.Object3D(); m.position.set(0, 0, 0.23); g.add(m); g.userData.muzzle = m;
+  } else if (id === 'grenade') {                   // M67-style frag
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 10), M.od); body.scale.set(1, 1.08, 1); body.castShadow = true; g.add(body);
+    cyl(g, M.steel, 0.012, 0.025, 0, 0.036, 0, 10).rotation.x = 0;
+    box(g, M.steel, 0.008, 0.06, 0.012, 0.03, 0.02, 0);
+    const pin = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.0018, 5, 12), M.steel); pin.position.set(-0.018, 0.045, 0); pin.rotation.y = Math.PI / 2; g.add(pin);
+    const m = new THREE.Object3D(); g.add(m); g.userData.muzzle = m;
+  } else {                                          // grab tool: empty gloved hand (nothing in it)
+    const m = new THREE.Object3D(); g.add(m); g.userData.muzzle = m;
+  }
+  g.userData.fore = fore; g.userData.tool = id; g.scale.setScalar(S);
+  return g;
+}
