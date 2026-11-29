@@ -98,3 +98,11 @@ export function mapAABBs(map) {
   }));
   return map._aabbs;
 }
+
+// Sandbox test yard (not in the map vote): open floor, a back wall and two side walls for splatter decals.
+MAPS.sandbox = {
+  name: 'Sandbox', blurb: 'Test yard', size: 30,
+  sky: '#c9dcf0', fog: '#e3edf7', ground: '#d9dee6', light: '#ffffff',
+  boxes: [[0, 3, -9, 30, 6, 1, '#b9c4d3'], [-15, 3, 0, 1, 6, 18, '#b9c4d3'], [15, 3, 0, 1, 6, 18, '#b9c4d3']],
+  spawns: [[0, 0, 4, 0]], coins: [],
+};

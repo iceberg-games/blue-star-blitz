@@ -4,13 +4,21 @@ import { MAPS } from '../shared/maps.js';
 import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
 import { PLAYER, moveBody, rayWorld, rayAABB, playerBox, spreadDir, los } from '../shared/physics.js';
 import { Avatar, lookForId } from './avatar.js';
-import { getAvatarLook } from './avatarHook.js';
+import { getAvatarLook, setAvatarLook, onLookChange } from './avatarHook.js';
+import { renderEditor } from './editor.js';
+import { Sandbox } from './sandbox.js';
+import { MAP_IDS } from '../shared/maps.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { ITEMS } from '../shared/cosmetics.js';
+import { checkName } from '../shared/names.js';
+import { buildCharm } from './cosmeticsModels.js';
+import { MODES } from '../shared/sim.js';
 import { buildGun } from './guns.js';
 import { buildWorld, buildCoin } from './world.js';
 import { FX } from './fx.js';
 import { Input } from './input.js';
-import { LocalHost, NetHost, serverUrl } from './net.js';
-import { store } from './store.js';
+import { LocalHost, NetHost, Conn, serverUrl } from './net.js';
+import { store, priceOf } from './store.js';
 import * as sfx from './audio.js';
 import { $, show, toast, esc, refreshCoins, renderShop, bindSettings, renderVote, renderResults, fmtTime, coinPopup, killFeed } from './ui.js';
 
@@ -30,7 +38,7 @@ function applySettings() {
   quality = s.quality === 'auto' ? (MOBILE ? 'low' : 'high') : s.quality;
   renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'low' ? 1 : 2));
   renderer.shadowMap.enabled = quality !== 'low';
-  sfx.setVolume(s.volume);
+  sfx.setVolume(s.volume); fx.gore = s.gore !== false;
   $('fps').classList.toggle('hidden', !s.showFps);
   resize();
 }
@@ -46,6 +54,12 @@ function setWorld(id) {
 }
 const fx = new FX(scene, () => MAPS[worldId] || MAPS.frost_yard);
 const input = new Input(canvas, { mobile: MOBILE });
+// HEADSHOT swap hook: Colin's custom head (public/models/head-gore.glb) if it exists; otherwise the stylized cut.
+let goreHead = null;
+fetch(import.meta.env.BASE_URL + 'models/head-gore.glb', { method: 'HEAD' }).then(r => {
+  if (!r.ok || !/model|octet|gltf/.test(r.headers.get('content-type') || '')) return;
+  new GLTFLoader().load(import.meta.env.BASE_URL + 'models/head-gore.glb', (g) => { goreHead = g.scene; }, undefined, () => {});
+}).catch(() => {});
 
 // ---------- gun thumbnails for the shop ----------
 const thumbs = {};
@@ -58,6 +72,14 @@ function makeThumbs() {
     g.position.sub(c); g.rotation.y = -Math.PI / 2; const holder = new THREE.Group(); holder.add(g); holder.rotation.y = 0.35; holder.rotation.x = 0.15; sc.add(holder);
     cam.position.set(0, 0, size * 2.0); cam.lookAt(0, 0, 0);
     r.render(sc, cam); thumbs[id] = r.domElement.toDataURL(); sc.remove(holder);
+  }
+  // cosmetics: render an avatar wearing the item (head/torso/legs framing) or the charm alone
+  for (const [id, it] of Object.entries(ITEMS)) {
+    let obj, target, dist;
+    if (it.slot === 'charm') { obj = buildCharm(id); obj.scale.setScalar(5); obj.rotation.y = Math.PI / 2 + 0.4; target = new THREE.Vector3(0, -0.8, 0); dist = 2.6; }
+    else { const av = new Avatar({ ...getAvatarLook(), [it.slot]: id, hat: it.slot === 'hat' ? id : 'none', acc: it.slot === 'acc' ? id : 'none' }); obj = av.root; obj.rotation.y = it.slot === 'acc' && id === 'acc_backpack' ? Math.PI * 0.8 : 0.5;
+      target = it.slot === 'hat' || id === 'acc_shades' || id === 'acc_visor' ? new THREE.Vector3(0, 2.45, 0) : it.slot === 'pants' ? new THREE.Vector3(0, 0.8, 0) : new THREE.Vector3(0, 1.6, 0); dist = it.slot === 'hat' ? 2.2 : 3.4; }
+    sc.add(obj); cam.position.set(0, target.y + 0.4, dist); cam.lookAt(target); r.render(sc, cam); thumbs[id] = r.domElement.toDataURL(); sc.remove(obj);
   }
   r.dispose(); r.forceContextLoss?.();
 }
@@ -72,8 +94,10 @@ function enterMenu() {
   $('hud').classList.add('hidden'); input.showTouch(false); input.enabled = false;
   show('menu'); refreshCoins();
   $('menu-net').textContent = serverUrl() ? 'Global public server' : 'Offline mode: bots only';
+  if (serverUrl()) ensureConn(false);
 }
 function menuFrame(dt) {
+  if (!menuAvatar) return;
   menuT += dt;
   const a = menuT * 0.15;
   camera.fov = 50; camera.updateProjectionMatrix();
@@ -84,7 +108,7 @@ function menuFrame(dt) {
 }
 
 // ---------- game state ----------
-let host = null, mode = 'menu', snap = null;
+let host = null, mode = 'menu', snap = null, lastSnapAt = 0;
 const avatars = new Map();     // id -> { av, gunId, buf:[], kick, spin, tag, lastPos }
 const coinMeshes = new Map();
 const local = { p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, push: { x: 0, z: 0 }, yaw: 0, pitch: 0, seq: -1, alive: false, grounded: true,
@@ -102,38 +126,106 @@ function ensureAvatar(pl) {
     const look = pl.lk || (pl.id === host.myId ? getAvatarLook() : lookForId(pl.id));
     const av = new Avatar(look); scene.add(av.root);
     a = { av, gunId: null, buf: [], kick: 0, spin: 0, lastPos: null, speed: 0 };
-    if (pl.id !== host.myId) { a.tag = nameTag(pl.n); av.root.add(a.tag); }
     avatars.set(pl.id, a);
   }
   if (a.gunId !== pl.w) { a.gunId = pl.w; a.av.setGun(buildGun(pl.w)); }
+  const lk = pl.lk ? JSON.stringify(pl.lk) : null;
+  if (lk && lk !== a.lk) { a.lk = lk; if (a.lkSet) a.av.setLook(pl.lk); }
+  a.lkSet = true;
+  const myTeam = snap?.pl.find(p => p.id === host.myId)?.tm;
+  const tagKey = pl.n + '|' + (snap?.ts ? pl.tm : '');
+  if (pl.id !== host.myId && a.tagKey !== tagKey) {
+    if (a.tag) a.av.root.remove(a.tag);
+    a.tag = nameTag(pl.n, snap?.ts ? (pl.tm === 0 ? '#7fb2ff' : '#ff8080') : '#fff'); a.av.root.add(a.tag); a.tagKey = tagKey;
+  }
+  a.team = pl.tm; a.ally = snap?.ts && pl.tm === myTeam;
   return a;
 }
 function dropAvatar(id) { const a = avatars.get(id); if (a) { scene.remove(a.av.root); a.av.dispose(); avatars.delete(id); } }
 function clearGame() { for (const id of [...avatars.keys()]) dropAvatar(id); for (const m of coinMeshes.values()) scene.remove(m); coinMeshes.clear(); }
 
-async function startGame() {
-  sfx.unlockAudio();
+// ---------- server connection (one per app; rooms come and go on it) ----------
+let conn = null, connP = null, searching = null;
+const helloNow = () => { const st = store.get(); return { name: st.settings.name || 'Player', look: getAvatarLook(), weapon: st.equipped, ...store.helloPayload() }; };
+function ensureConn(loud = true) {
+  const url = serverUrl(); if (!url) return Promise.resolve(null);
+  if (conn?.ready) return Promise.resolve(conn);
+  if (connP) return connP;
+  const c = new Conn(url);
+  c.on('wallet', (m) => { store.applyWallet(m.wallet); refreshCoins(); });
+  c.on('online', (m) => { $('mm-online').textContent = `${m.n} online now`; });
+  c.on('name', (m) => { store.setSetting('name', m.name); $('name-err').textContent = ''; $('set-name').value = m.name; toast(`You are now ${m.name}`); });
+  c.on('err', (m) => { if (m.for === 'join') $('pv-err').textContent = m.msg; else if (m.for === 'rename') $('name-err').textContent = m.msg; else toast(m.msg); });
+  c.on('queue', (m) => { $('search-info').textContent = `${m.n} of ${m.need} players found · bots fill in ${Math.max(0, m.fallback - m.waited)}s`; });
+  c.on('welcome', (m) => enterNetGame(c, m));
+  c.on('close', () => { conn = null; $('mm-online').textContent = ''; });
+  connP = c.connect(helloNow, { attempts: loud ? 8 : 2, onStatus: (i, n) => { if (loud) $('conn-text').textContent = i === 1 ? 'Connecting to the public server…' : `Waking up the server… (try ${i} of ${n})`; } })
+    .then((hi) => { conn = c; store.applyWallet(hi.wallet); refreshCoins(); $('mm-online').textContent = `${hi.online} online now`; return c; })
+    .catch(() => null).finally(() => { connP = null; });
+  return connP;
+}
+function beginGame(h) {
+  host = h; local.weapon = store.get().equipped; local.seq = -1; local.alive = false; snap = null;
   if (menuAvatar) menuAvatar.root.visible = false;
-  const s = store.get(), hello = { name: s.settings.name || 'Player', look: getAvatarLook(), weapon: s.equipped };
-  const url = serverUrl();
-  host = null;
-  if (url) {
-    show('connecting'); $('conn-text').textContent = 'Finding a public server…';
-    try { host = await NetHost.connect(url, hello); host.onClose = () => { if (mode === 'game') { toast('Lost connection to the server'); leaveGame(); } }; }
-    catch { toast('Could not reach the server — playing offline with bots', 3500); }
-  }
-  if (!host) {
-    const cfg = {};
-    for (const [q, k] of [['round', 'roundTime'], ['vote', 'voteTime'], ['results', 'resultsTime'], ['bots', 'botFill']]) if (params.has(q)) cfg[k] = Number(params.get(q));
-    host = new LocalHost(cfg, hello);
-  }
-  local.weapon = s.equipped; local.seq = -1; local.alive = false; snap = null;
-  mode = 'game'; $('hud').classList.remove('hidden'); input.enabled = true;
+  mode = 'game'; show(null); $('hud').classList.remove('hidden'); input.enabled = true;
+  $('hud-code').textContent = h.code ? `Private server · code ${h.code}` : '';
+  $('hud-code').classList.toggle('hidden', !h.code);
   renderGunsBar();
+}
+function enterNetGame(c, welcome) {
+  if (mode === 'game' && host?.online) host.close();
+  searching = null;
+  const h = new NetHost(c, welcome);
+  h.onClose = () => { if (mode === 'game' && host === h) { toast('Lost connection to the server'); leaveGame(); } };
+  beginGame(h);
+}
+function offlineGame(gameMode = 'ffa') {
+  const cfg = { mode: gameMode };
+  for (const [q, k] of [['round', 'roundTime'], ['vote', 'voteTime'], ['results', 'resultsTime'], ['bots', 'botFill']]) if (params.has(q)) cfg[k] = Number(params.get(q));
+  beginGame(new LocalHost(cfg, helloNow()));
+}
+/** Matchmaking bar: queue for a mode online; fall back to an offline bot match. */
+async function startGame(gameMode = 'ffa') {
+  sfx.unlockAudio();
+  if (serverUrl()) {
+    show('connecting');
+    const c = await ensureConn(true);
+    if (c) {
+      if (gameMode === 'ffa') { $('conn-text').textContent = 'Joining a Free-for-all…'; }
+      else { show('searching'); $('search-title').textContent = `Finding a ${MODES[gameMode]?.label || gameMode} match…`; $('search-info').textContent = 'Looking for players…'; }
+      searching = gameMode; c.send({ t: 'play', mode: gameMode }); return;
+    }
+    toast('Could not reach the server, playing offline with bots', 3500);
+  }
+  offlineGame(gameMode);
+}
+async function createPrivate() {
+  $('pv-err').textContent = '';
+  const c = await ensureConn(true); show('private');
+  if (!c) { $('pv-err').textContent = 'Private servers need the online server. It is not reachable right now.'; return; }
+  c.send({ t: 'create', mode: $('pv-mode').value, map: $('pv-map').value, bots: $('pv-bots').checked });
+}
+async function joinPrivate() {
+  const code = $('pv-code').value.trim().toUpperCase(); $('pv-err').textContent = '';
+  if (!/^[A-Z0-9]{4,6}$/.test(code)) { $('pv-err').textContent = 'Codes are 4 to 6 letters or numbers'; return; }
+  const c = await ensureConn(true); show('private');
+  if (!c) { $('pv-err').textContent = 'Private servers need the online server. It is not reachable right now.'; return; }
+  c.send({ t: 'join', code });
 }
 function leaveGame() {
   if (host) host.close(); host = null; mode = 'menu'; clearGame(); sfx.minigunMotor(0);
   document.exitPointerLock?.(); enterMenu();
+}
+/** Buying: through the server when connected (signed wallet), else locally. */
+async function buyItem(id) {
+  if (conn?.ready) {
+    return new Promise((res) => {
+      const off1 = conn.on('bought', (m) => { if (m.item === id) { off1(); off2(); res(true); } });
+      const off2 = conn.on('err', (m) => { if (m.for === 'buy' && m.item === id) { off1(); off2(); res(false); } });
+      conn.send({ t: 'buy', item: id }); setTimeout(() => { off1(); off2(); res(false); }, 5000);
+    });
+  }
+  return store.buy(id);
 }
 
 // ---------- events from host ----------
@@ -154,18 +246,29 @@ function handleEvent(e) {
     const victim = snap?.pl.find(p => p.id === e.v), killer = snap?.pl.find(p => p.id === e.k);
     const a = avatars.get(e.v);
     const dir = new THREE.Vector3(...(e.dir || [0, 0, 1]));
-    if (a) {
-      const chest = new THREE.Vector3(); a.av.bones.torso.getWorldPosition(chest);
-      fx.splatter(chest, dir, 8, 1);
-      a.av.root.remove(a.tag || new THREE.Object3D());
+    if (e.v === me && !a) {                    // our own body: build one where we stood so everyone (incl. us) sees the fall
+      const pl = snap?.pl.find(p => p.id === me);
+      if (pl) { const m = ensureAvatar({ ...pl, w: local.weapon }); m.av.root.position.set(local.p.x, local.p.y, local.p.z); m.av.root.rotation.y = local.yaw + Math.PI; }
+    }
+    const body = avatars.get(e.v);
+    if (body) {
+      body.av.root.visible = true; body.av.root.traverse(o => { if (o.isMesh) o.visible = true; });
+      const chest = new THREE.Vector3(); body.av.bones.torso.getWorldPosition(chest);
+      if (fx.gore) { fx.splatter(chest, dir, e.hs ? 14 : 10, 1.2); fx.decals(chest, dir, e.hs ? 5 : 3); }
+      if (body.tag) body.av.root.remove(body.tag);
       avatars.delete(e.v);                       // ragdoll owns the old model; a fresh one appears on respawn
-      fx.ragdoll(a.av, e.dir);
+      let zone = e.z || (e.hs ? 'top' : 'body');
+      if (e.hs && goreHead && fx.gore && body.av.swapHead(goreHead)) zone = 'body';
+      if (!fx.gore) { fx.poof(body.av.root.position); scene.remove(body.av.root); }
+      else fx.ragdoll(body.av, e.dir, null, { zone });
     }
     if (e.v === me) { local.alive = false; local.killer = killer?.n || 'someone'; local.deathAt = local.now; $('death').classList.remove('hidden'); $('death-by').textContent = `Eliminated by ${killer?.n || '???'}`; sfx.playHit(); }
     if (e.k === me) { sfx.playKill(); const h = $('hitmarker'); h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 120); }
-    killFeed(killer?.n || '?', victim?.n || '?', e.w, e.k === me || e.v === me);
+    killFeed(killer?.n || '?', victim?.n || '?', e.w, e.k === me || e.v === me, !!e.hs);
+    if (e.k === me && e.hs) toast('🎯 HEADSHOT!', 1200);
   } else if (e.t === 'coins' && e.id === me) {
-    store.addCoins(e.n); refreshCoins(); coinPopup(e.n); sfx.playCoin();
+    if (!host.online) store.addCoins(e.n);      // online: the server's signed wallet update brings the coins
+    refreshCoins(); coinPopup(e.n); sfx.playCoin();
   } else if (e.t === 'pickup') {
     const m = coinMeshes.get(e.cid); if (m) { if (e.id) fx.coinSparkle(m.position); scene.remove(m); coinMeshes.delete(e.cid); }
   } else if (e.t === 'phase' && e.phase === 'round') {
@@ -176,7 +279,7 @@ function handleEvent(e) {
 // ---------- snapshot application ----------
 function applySnap(s, isNet) {
   const now = performance.now();
-  snap = s;
+  snap = s; lastSnapAt = now;
   if (s.phase === 'round' || s.phase === 'results') setWorld(s.map);
   const seen = new Set();
   for (const pl of s.pl) {
@@ -254,14 +357,16 @@ function tryShoot(dt) {
   let d = [target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]; const L = Math.hypot(...d) || 1; d = d.map(x => x / L);
   const spread = w.zoom ? (local.zoomed ? w.spread : w.hipSpread) : w.spread;
   const ds = []; for (let i = 0; i < w.pellets; i++) ds.push(spreadDir(d, spread));
-  host.shoot(eye, ds, w.id);
+  // lag compensation: tell the server what time we were SEEING (remote avatars are drawn ~110 ms in the past)
+  const vt = snap ? snap.tm + (performance.now() - lastSnapAt) - (host.online ? 110 : 0) : null;
+  host.shoot(eye, ds, w.id, vt);
   // local feel: muzzle flash, tracers, impacts, recoil (camera kick + arm/gun kick), sound
   const me = avatars.get(host.myId);
   const from = new THREE.Vector3(); if (me?.av.gun && !local.zoomed) me.av.gun.userData.muzzle.getWorldPosition(from); else from.set(eye[0], eye[1] - 0.25, eye[2]).addScaledVector(camForward(), 0.6);
   fx.muzzle(from, vec(d), w.id === 'shotgun' || w.id === 'sniper' ? 1.4 : w.id === 'minigun' ? 0.8 : 1);
   for (const dd of ds) {
     let t = rayWorld(MAPS[worldId], eye, dd, w.range), hitPlayer = false;
-    for (const [id, a] of avatars) { if (id === host.myId) continue; const tt = rayAABB(eye, dd, playerBox(a.av.root.position), t); if (tt < t) { t = tt; hitPlayer = true; } }
+    for (const [id, a] of avatars) { if (id === host.myId || a.ally) continue; const tt = rayAABB(eye, dd, playerBox(a.av.root.position), t); if (tt < t) { t = tt; hitPlayer = true; } }
     const end = new THREE.Vector3(eye[0] + dd[0] * t, eye[1] + dd[1] * t, eye[2] + dd[2] * t);
     fx.tracer(from, end); if (!hitPlayer && t < w.range) fx.impact(end, vec(dd).negate());
   }
@@ -341,6 +446,7 @@ function updateAvatars(dt) {
     if (a.av.gun?.userData.spinner) a.av.gun.userData.spinner.rotation.z += dt * 30;
     blink(a, a.pr);
   }
+  for (const a of avatars.values()) a.av.updateCharm?.(dt);
 }
 function blink(a, on) { a.av.root.traverse(o => { if (o.isMesh) o.visible = !on || Math.floor(performance.now() / 120) % 2 === 0; }); }
 
@@ -358,8 +464,10 @@ function updateHud(dt) {
   $('hud-timer').textContent = fmtTime(s.left);
   $('hud-map').textContent = MAPS[s.map]?.name || '';
   $('hud-kills').textContent = `${me?.k || 0} kills`;
+  $('hud-team').classList.toggle('hidden', !s.ts);
+  if (s.ts) { $('ts0').textContent = s.ts[0]; $('ts1').textContent = s.ts[1]; $('hud-team').dataset.mine = me?.tm ?? ''; }
   const ranked = s.pl.slice().sort((a, b) => b.k - a.k || a.d - b.d);
-  $('mini-board').innerHTML = ranked.slice(0, 5).map((p, i) => `<div class="${p.id === host.myId ? 'me' : ''}"><span>${i + 1}. ${esc(p.n)}</span><span>${p.k}</span></div>`).join('');
+  $('mini-board').innerHTML = ranked.slice(0, 5).map((p, i) => `<div class="${p.id === host.myId ? 'me' : ''}"><span>${i + 1}. ${s.ts ? `<i class="tdot t${p.tm}"></i>` : ''}${esc(p.n)}</span><span>${p.k}</span></div>`).join('');
   const sb = $('scoreboard'); sb.classList.toggle('hidden', !input.scoreboard);
   if (input.scoreboard) sb.innerHTML = `<div class="srow"><span>Player</span><span>Kills</span><span>Falls</span></div>` + ranked.map(p => `<div class="srow ${p.id === host.myId ? 'me' : ''}"><span>${esc(p.n)}${p.b ? '' : ' ★'}</span><span>${p.k}</span><span>${p.d}</span></div>`).join('');
   $('crosshair').classList.toggle('hidden', !inRound || local.zoomed || !local.alive);
@@ -378,10 +486,11 @@ function frame() {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
   local.now += dt;
   if (mode === 'menu') menuFrame(dt);
+  else if (mode === 'sandbox') sandboxFrame(dt);
   else if (host) {
     const { snaps, events } = host.update(dt);
+    for (const e of events) handleEvent(e);    // events first: a kill must ragdoll the body before the snapshot drops it
     for (const s of snaps) applySnap(s, host.online);
-    for (const e of events) handleEvent(e);
     if (snap && snap.phase !== 'round') { menuT += dt; const a = menuT * 0.12, R = (MAPS[worldId]?.size || 60) * 0.45; camera.fov = 60; camera.updateProjectionMatrix(); camera.position.set(Math.sin(a) * R, 22, Math.cos(a) * R); camera.lookAt(0, 0, 0); updateAvatars(dt); }
     else if (worldId && snap) {
       updateLocal(dt); updateAvatars(dt); updateCamera(dt);
@@ -396,19 +505,59 @@ function frame() {
 }
 
 // ---------- wiring ----------
-$('btn-play').onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame(); };
-$('btn-shop').onclick = () => { sfx.unlockAudio(); sfx.playClick(); renderShop(thumbs); refreshCoins(); show('shop'); };
-$('btn-settings').onclick = () => { sfx.unlockAudio(); sfx.playClick(); show('settings'); };
+$('btn-play').onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame('ffa'); };
+document.querySelectorAll('#mm-bar .mm').forEach(b => b.onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame(b.dataset.mode); });
+$('btn-search-cancel').onclick = () => { sfx.playClick(); searching = null; conn?.send({ t: 'cancel' }); enterMenu(); };
+$('btn-conn-offline').onclick = () => { sfx.playClick(); offlineGame('ffa'); };
+$('btn-private').onclick = () => { sfx.unlockAudio(); sfx.playClick(); $('pv-err').textContent = serverUrl() ? '' : 'Private servers need the online server (offline mode right now).'; show('private'); };
+$('btn-pv-create').onclick = () => { sfx.playClick(); createPrivate(); };
+$('btn-pv-join').onclick = () => { sfx.playClick(); joinPrivate(); };
+$('pv-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinPrivate(); });
+for (const id of MAP_IDS) { const o = document.createElement('option'); o.value = id; o.textContent = MAPS[id].name; $('pv-map').append(o); }
+$('btn-avatar').onclick = () => { sfx.unlockAudio(); sfx.playClick(); renderEditor(thumbs); refreshCoins(); show('editor'); };
+$('btn-name-save').onclick = () => {
+  const n = $('set-name').value.trim(), err = checkName(n);
+  if (err) { $('name-err').textContent = err; return; }
+  $('name-err').textContent = '';
+  if (conn?.ready) { conn.send({ t: 'rename', name: n }); host?.rename && !host.online && host.rename(n); }
+  else { store.setSetting('name', n); host?.rename?.(n); toast(`You are now ${n}`); }
+};
+$('btn-warn-ok').onclick = () => { sfx.unlockAudio(); sfx.playClick(); store.set('warned', true); store.setSetting('gore', store.get().settings.gore !== false); $('set-gore').checked = fx.gore = store.get().settings.gore !== false; enterMenu(); };
+// sandbox
+const sandbox = new Sandbox(scene, fx);
+let sbYaw = 0.0, sbDrag = null;
+function enterSandbox() {
+  sfx.unlockAudio(); mode = 'sandbox'; setWorld('sandbox'); if (menuAvatar) menuAvatar.root.visible = false;
+  show(null); $('sandbox-hud').classList.remove('hidden'); sandbox.enter();
+}
+function exitSandbox() { sandbox.exit(); $('sandbox-hud').classList.add('hidden'); mode = 'menu'; enterMenu(); }
+function sandboxFrame(dt) {
+  sandbox.update(dt);
+  camera.fov = 55; camera.updateProjectionMatrix();
+  camera.position.set(Math.sin(sbYaw) * 15, 7.5, 4 + Math.cos(sbYaw) * 11); camera.lookAt(0, 1.6, -1.5);
+}
+canvas.addEventListener('pointerdown', (e) => { if (mode === 'sandbox') sbDrag = e.clientX; });
+addEventListener('pointermove', (e) => { if (mode === 'sandbox' && sbDrag != null) { sbYaw = Math.max(-0.9, Math.min(0.9, sbYaw - (e.clientX - sbDrag) * 0.005)); sbDrag = e.clientX; } });
+addEventListener('pointerup', () => { sbDrag = null; });
+$('btn-sandbox').onclick = () => { sfx.playClick(); enterSandbox(); };
+$('sb-spawn').onclick = () => { sfx.playClick(); if (sandbox.dummies.length < 6) sandbox.spawn(); };
+$('sb-shred').onclick = () => { sfx.playClick(); sandbox.shred(); };
+$('sb-crush').onclick = () => { sfx.playClick(); sandbox.crush(); };
+$('sb-clean').onclick = () => { sfx.playClick(); sandbox.cleanUp(); toast('All clean!', 1200); };
+$('sb-exit').onclick = () => { sfx.playClick(); exitSandbox(); };
+$('btn-shop').onclick = () => { sfx.unlockAudio(); sfx.playClick(); renderShop(thumbs, buyItem); refreshCoins(); show('shop'); };
+$('btn-settings').onclick = () => { sfx.unlockAudio(); sfx.playClick(); $('set-name').value = store.get().settings.name || ''; $('name-err').textContent = ''; show('settings'); };
 document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { sfx.playClick(); enterMenu(); });
 $('btn-pause').onclick = () => { document.exitPointerLock?.(); show('pause'); };
 $('btn-resume').onclick = () => { show(null); if (!MOBILE) canvas.requestPointerLock?.(); };
 $('btn-leave').onclick = () => leaveGame();
 input.onLockChange = (locked) => { if (!locked && mode === 'game' && snap?.phase === 'round' && !MOBILE) show('pause'); };
 store.onChange(() => { refreshCoins(); if (menuAvatar && mode === 'menu') menuAvatar.setGun(buildGun(store.get().equipped)); });
+onLookChange((l) => { menuAvatar?.setLook(l); if (host) host.setLook?.(l); else conn?.send({ t: 'look', look: l }); });
 bindSettings(applySettings);
 applySettings();
 makeThumbs();
-enterMenu();
+if (!store.get().warned && !params.has('nowarn')) show('warning'); else enterMenu();
 requestAnimationFrame(frame);
 
 // ---------- test hooks (used by scripts/smoke.mjs) ----------
@@ -422,11 +571,15 @@ window.__game = {
     for (const [id, a] of avatars) { if (id === host.myId) continue; const tp = a.av.root.position; if (!los(MAPS[worldId], [local.p.x, local.p.y + PLAYER.eye, local.p.z], [tp.x, tp.y + 1.5, tp.z])) continue; const d = a.av.root.position.distanceTo(new THREE.Vector3(local.p.x, local.p.y, local.p.z)); if (d < bd) { bd = d; best = [id, a]; } }
     if (!best) return null;
     const t = best[1].av.root.position, eye = new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye, local.p.z);
-    local.yaw = Math.atan2(-(t.x - eye.x), -(t.z - eye.z)); local.pitch = Math.atan2(t.y + 1.4 - eye.y, Math.hypot(t.x - eye.x, t.z - eye.z));
+    local.yaw = Math.atan2(-(t.x - eye.x), -(t.z - eye.z)); local.pitch = Math.atan2(t.y + (this.aimY ?? 1.4) - eye.y, Math.hypot(t.x - eye.x, t.z - eye.z));
+    // the crosshair is the over-the-shoulder camera's center: refine so the camera ray passes through the target
+    for (let i = 0; i < 4; i++) { local.kick = 0; updateCamera(1); const c = camera.position; local.yaw = Math.atan2(-(t.x - c.x), -(t.z - c.z)); local.pitch = Math.atan2(t.y + (this.aimY ?? 1.4) - c.y, Math.hypot(t.x - c.x, t.z - c.z)); }
     return best[0];
   },
   /** test-only: nudge local player position (server still applies its anti-teleport check) */
   setPos(x, y, z) { local.p.x = x; local.p.y = y; local.p.z = z; },
   input,
   avatarIds() { return [...avatars.keys()]; },
+  avatarOf(id) { return avatars.get(id)?.av; }, get conn() { return conn; }, get host() { return host; }, fx, sandbox,
+  enterSandbox, exitSandbox, startGame, createPrivate, joinPrivate, setLook: setAvatarLook,
 };

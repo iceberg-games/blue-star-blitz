@@ -55,7 +55,7 @@ export class FX {
     this.tracerGeo = new THREE.CylinderGeometry(0.018, 0.018, 1, 5, 1, true); this.tracerGeo.rotateX(Math.PI / 2); this.tracerGeo.translate(0, 0, 0.5);
     this.sparkGeo = new THREE.BoxGeometry(0.03, 0.03, 0.22);
   }
-  later(sec, fn) { this.add(new THREE.Object3D(), sec, null, fn); }
+  later(sec, fn) { const g = this.gen | 0; this.add(new THREE.Object3D(), sec, null, () => { if ((this.gen | 0) === g) fn(); }); }
   add(obj, life, update, onEnd) { this.scene.add(obj); this.items.push({ obj, life, max: life, update, onEnd }); }
 
   floorY(x, y, z) { const t = rayWorld(this.getMap(), [x, y + 0.3, z], [0, -1, 0], 40); return y + 0.3 - Math.min(t, y + 0.3); }
@@ -350,6 +350,63 @@ export class FX {
     }
   }
 
+  /** Cut-face plate for a chunk: pale pink flesh with a dark red rim (same look as the wound cap), on +y. */
+  _chunkCap(m, sx, sy, sz) {
+    this._rimM ||= new THREE.MeshStandardMaterial({ color: '#9b1010', roughness: 0.45 });
+    this._fleshM ||= new THREE.MeshStandardMaterial({ color: '#f0a99a', roughness: 0.7 });
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(sx * 0.94, 0.01, sz * 0.94), this._rimM); rim.position.y = sy / 2 + 0.004; m.add(rim);
+    const fl = new THREE.Mesh(new THREE.BoxGeometry(sx * 0.78, 0.012, sz * 0.78), this._fleshM); fl.position.y = sy / 2 + 0.006; m.add(fl);
+  }
+  /** SHREDDER: every R6 part is subdivided into small blocky chunks thrown out of `out` direction. */
+  shred(av, out = new THREE.Vector3(0, 1, 0), { origin = null } = {}) {
+    av.root.updateMatrixWorld(true);
+    const c = new THREE.Vector3(); av.bones.torso.getWorldPosition(c);
+    if (!this.gore) { this.poof(av.root.position); av.root.parent?.remove(av.root); return; }
+    const parts = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];
+    for (const k of parts) {
+      const mesh = av.meshes[k]; if (!mesh) continue;
+      const geo = mesh.geometry; geo.computeBoundingBox(); const bb = geo.boundingBox, size = new THREE.Vector3(); bb.getSize(size); size.multiply(mesh.getWorldScale(new THREE.Vector3()));
+      const n = [size.x, size.y, size.z].map(v => Math.max(1, Math.min(4, Math.round(v / 0.3))));
+      const cell = new THREE.Vector3(size.x / n[0], size.y / n[1], size.z / n[2]);
+      const q = mesh.getWorldQuaternion(new THREE.Quaternion()), center = mesh.getWorldPosition(new THREE.Vector3());
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const mat = mats.length > 4 && k !== 'head' ? mats[4] : mats[0];
+      for (let ix = 0; ix < n[0]; ix++) for (let iy = 0; iy < n[1]; iy++) for (let iz = 0; iz < n[2]; iz++) {
+        const g = new THREE.Mesh(new THREE.BoxGeometry(cell.x * 0.98, cell.y * 0.98, cell.z * 0.98), mat); g.castShadow = true;
+        if (Math.random() < 0.55) this._chunkCap(g, cell.x, cell.y, cell.z);
+        const local = new THREE.Vector3((ix + 0.5) / n[0] - 0.5, (iy + 0.5) / n[1] - 0.5, (iz + 0.5) / n[2] - 0.5).multiply(size).applyQuaternion(q);
+        g.position.copy(center).add(local); g.quaternion.copy(q);
+        const v = out.clone().multiplyScalar(rand(3, 7)).add(new THREE.Vector3(rand(-3, 3), rand(1, 4), rand(-3, 3)));
+        this.chunk(g, v, { bleed: Math.random() < 0.5 });
+      }
+    }
+    av.root.parent?.remove(av.root);
+    const o = origin || c;
+    this.splatter(o, out, 30, 1.4); this.spray(o, out, 30);
+    for (let i = 1; i <= 8; i++) this.later(i * 0.1, () => { this.spray(o, out, 8); this.splatter(o, out, 6, 1.2); });
+    this.decals(o, out.clone().add(new THREE.Vector3(0, 0, -1)), 8); this.decals(o, new THREE.Vector3(0, -1, 0), 4);
+    this.later(0.5, () => this.pool(o.x, o.y, o.z, 2.2, 30));
+  }
+  /** CRUSHER: the body compresses and flattens (bottom anchored), with heavy bleeding and a big pool. */
+  crush(av, { dur = 0.35 } = {}) {
+    const root = av.root, base = root.position.clone();
+    if (!this.gore) { this.poof(base); root.parent?.remove(root); return; }
+    this.mess.add(root);
+    let t = 0, burst = false;
+    this.add(new THREE.Object3D(), 30, (it, dt) => {
+      t += dt; const k = Math.min(1, t / dur), e = k * k;
+      root.scale.set(1 + e * 0.45, 1 - e * 0.86, 1 + e * 0.45);
+      if (k >= 1 && !burst) {
+        burst = true; const p = base.clone().add(new THREE.Vector3(0, 0.25, 0));
+        for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, d = new THREE.Vector3(Math.cos(a), 0.15, Math.sin(a)); this.splatter(p, d, 6, 1.3); this.spray(p, d.clone().setY(0.6).normalize(), 4); }
+        for (let i = 0; i < 8; i++) { const a = Math.random() * 6.28, d = new THREE.Vector3(Math.cos(a), -0.3, Math.sin(a)); this.decals(p, d, 1); }
+        this.pool(base.x, base.y, base.z, 2.8, 30);
+        for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, r = rand(0.5, 1.6); this.drip(base.x + Math.cos(a) * r, base.y, base.z + Math.sin(a) * r, rand(0.1, 0.3)); }
+        for (let i = 1; i <= 10; i++) this.later(i * 0.25, () => { const a = Math.random() * 6.28; this.droplet(base.clone().add(new THREE.Vector3(Math.cos(a) * 0.9, 0.2, Math.sin(a) * 0.9))); });
+      }
+    }, () => { root.parent?.remove(root); this.mess.delete(root); });
+  }
+
   /** Poof (gore off): a white smoke puff instead of blood. */
   poof(p) {
     for (let i = 0; i < 14; i++) {
@@ -361,9 +418,11 @@ export class FX {
 
   /** Remove every chunk, pool, decal and drip (sandbox Clean Up). */
   cleanUp() {
-    for (const it of this.items) { if (this.mess.has(it.obj) || it.obj.material === undefined && it.max >= 20) it.life = Math.min(it.life, 0.0001); }
-    for (const it of this.items) if (it.obj.isMesh && it.obj.geometry === this.dripGeo) it.life = 0.0001;
-    for (const m of this.mess) this.scene.remove(m);
+    this.gen = (this.gen | 0) + 1;              // cancels pending delayed blood (later)
+    const items = this.items; this.items = [];
+    for (const it of items) { this.scene.remove(it.obj); try { it.onEnd?.(); } catch {} }
+    this.items.length = 0;                       // anything an onEnd queued
+    for (const m of this.mess) { this.scene.remove(m); m.parent?.remove(m); }
     this.mess.clear();
   }
 

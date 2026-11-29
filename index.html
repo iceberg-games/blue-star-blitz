@@ -20,7 +20,7 @@
       <div class="coinbar"><span class="coin-icon"></span><b id="menu-coins">0</b></div>
       <button class="big play" id="btn-play">▶ PLAY</button>
       <div class="row3"><button class="big" id="btn-shop">SHOP</button><button class="big" id="btn-avatar">AVATAR</button><button class="big" id="btn-settings">SETTINGS</button></div>
-      <button class="big" id="btn-private">PRIVATE SERVERS</button>
+      <div class="row2"><button class="big" id="btn-private">PRIVATE SERVERS</button><button class="big" id="btn-sandbox">SANDBOX</button></div>
       <div class="sub" id="menu-net">Global public server</div>
       <div class="foot">A Blue Star game · Early Access</div>
     </div>
@@ -92,11 +92,12 @@
       <label>Graphics <select id="set-q"><option value="auto">Auto</option><option value="high">High</option><option value="low">Low (faster)</option></select></label>
       <label class="check"><input id="set-inv" type="checkbox" /> Invert look up/down</label>
       <label class="check"><input id="set-fps" type="checkbox" /> Show FPS</label>
+      <label class="check"><input id="set-gore" type="checkbox" /> Gore (blood, cuts and chunks)</label>
       <div class="hint">PC: WASD move · Mouse aim · Left click shoot · Right click scope (sniper) · Space jump · 1-5 / wheel switch guns · Tab scores · Esc menu</div>
     </div>
   </div>
 
-  <div id="connecting" class="screen hidden"><div class="panel narrow center"><h2 id="conn-text">Finding a server…</h2></div></div>
+  <div id="connecting" class="screen hidden"><div class="panel narrow center"><h2 id="conn-text">Finding a server…</h2><div class="search-spin">★</div><div class="sub">Free servers nap when nobody plays. Waking one up can take up to a minute.</div><button class="big" id="btn-conn-offline">PLAY OFFLINE WITH BOTS</button></div></div>
 
   <div id="vote" class="screen hidden">
     <div class="panel">
@@ -133,6 +134,14 @@
   </div>
   <div id="pause" class="screen hidden"><div class="panel narrow center"><h2>Paused</h2>
     <button class="big play" id="btn-resume">RESUME</button><button class="big" id="btn-leave">LEAVE GAME</button></div></div>
+  <div id="sandbox-hud" class="hidden">
+    <div class="sb-title">SANDBOX</div>
+    <button class="big" id="sb-spawn">+ DUMMY</button>
+    <button class="big" id="sb-shred">SHREDDER</button>
+    <button class="big" id="sb-crush">CRUSHER</button>
+    <button class="big clean" id="sb-clean">🧽 CLEAN UP</button>
+    <button class="big" id="sb-exit">EXIT</button>
+  </div>
   <div id="toast"></div>
   <script type="module" src="/src/main.js"></script>
 </body>

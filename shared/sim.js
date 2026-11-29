@@ -207,9 +207,9 @@ export class Sim {
     const humanVotes = Object.entries(this.votes).filter(([id]) => !this.players.get(id)?.bot);
     for (const [, v] of humanVotes) tally[v] = (tally[v] || 0) + 100;
     for (const [id, v] of Object.entries(this.votes)) if (this.players.get(id)?.bot) tally[v] = (tally[v] || 0) + 1;
-    const max = Math.max(...Object.values(tally));
-    const top = this.voteChoices.filter(m => tally[m] === max);
-    this.mapId = top[Math.floor(Math.random() * top.length)];
+    const max = Math.max(...this.voteChoices.map(m => tally[m] || 0));
+    const top = this.voteChoices.filter(m => (tally[m] || 0) === max);
+    this.mapId = top[Math.floor(Math.random() * top.length)] || this.voteChoices[0] || MAP_IDS[0];
     this.phase = 'round';
     this.phaseEnds = this.time + this.cfg.roundTime;
     this.coins.clear(); this._coinTimer = 0;
