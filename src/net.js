@@ -63,5 +63,9 @@ export class NetHost {
 export function serverUrl() {
   const q = new URLSearchParams(location.search);
   if (q.has('offline')) return '';
-  return q.get('ws') || import.meta.env.VITE_WS_URL || '';
+  const url = q.get('ws') || import.meta.env.VITE_WS_URL || '';
+  // never try a localhost server from a public page (e.g. GitHub Pages) unless explicitly asked via ?ws=
+  const localPage = /^(localhost|127\.|0\.0\.0\.0|\[::1\]|10\.|192\.168\.|172\.)/.test(location.hostname);
+  if (!q.get('ws') && !localPage && /\/\/(localhost|127\.0\.0\.1)/.test(url)) return '';
+  return url;
 }

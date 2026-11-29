@@ -25,3 +25,6 @@ Test params (offline): `?round=90&vote=5&results=3&bots=6`. Server env: `PORT VO
 - `shared/` — runs on both server and browser: `sim.js` (rounds/vote/hit checks/coins), `bots.js`, `nav.js`, `physics.js`, `maps.js`, `weapons.js`
 - `server/index.mjs` — rooms + authoritative Sim
 - `src/` — client. `avatar.js` is the Iceberg R6 rig (copied, slimmed), `input.js` has the Iceberg-style joystick, `fx.js` effects, `audio.js` synthesized sounds, `avatarHook.js` = hook for the future avatar changer.
+
+## Live (GitHub Pages, offline bots-only)
+https://iceberg-games.github.io/blue-star-blitz/ — deployed by `.github/workflows/pages.yml` on push to main. Set repo variable `VITE_WS_URL` to a wss:// server to turn on online play.
