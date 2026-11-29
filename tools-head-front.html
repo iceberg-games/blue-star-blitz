@@ -1,0 +1,13 @@
+<!doctype html><html><body style="margin:0"><script type="module">
+// Dev tool: render the in-game R6 head (with face) front-on, orthographic, plain background.
+import * as THREE from 'three';
+import { Avatar } from '/src/avatar.js';
+const S = 1024, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(S, S); r.outputColorSpace = THREE.SRGBColorSpace;
+document.body.append(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color('#ffffff');
+sc.add(new THREE.HemisphereLight('#ffffff', '#cccccc', 1.4)); const dl = new THREE.DirectionalLight('#ffffff', 1.4); dl.position.set(0.3, 0.6, 2); sc.add(dl);
+const av = new Avatar(); const head = av.meshes.head.clone(); sc.add(head);   // same 0.62 cube, face on +Z
+const h = 0.42, cam = new THREE.OrthographicCamera(-h, h, h, -h, 0.1, 10); cam.position.set(0, 0.31, 3); cam.lookAt(0, 0.31, 0);
+r.render(sc, cam);
+window.__png = r.domElement.toDataURL('image/png').split(',')[1];
+</script></body></html>

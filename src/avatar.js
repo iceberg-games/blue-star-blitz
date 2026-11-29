@@ -22,9 +22,9 @@ function drawFace(g) { // Iceberg neutral smile face
 let faceTex = null;
 function faceTexture() {
   if (faceTex) return faceTex;
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  drawFace(c.getContext('2d'));
-  faceTex = new THREE.CanvasTexture(c); faceTex.colorSpace = THREE.SRGBColorSpace;
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d'); g.scale(4, 4); drawFace(g);   // Iceberg face drawn at 4x for crisp edges
+  faceTex = new THREE.CanvasTexture(c); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.anisotropy = 4;
   return faceTex;
 }
 const unit = new THREE.BoxGeometry(1, 1, 1);
