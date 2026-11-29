@@ -47,3 +47,26 @@ Folder: /workspace/r6shooter (local git). See README.md for run/hosting.
 - Others: Fly.io has no free tier for new accounts (card + pay as you go). Glitch stopped hosting projects in 2025. Deno Deploy / Cloudflare Workers would need the 60 Hz room loop ported to Durable Objects (a big rewrite). Always-on paid option: Render Starter about $7/month.
 - Client stays on GitHub Pages, built with VITE_WS_URL=wss://<service>.onrender.com.
 - Sandbox additions (3:50 AM): + STILL DUMMY / + MOVING DUMMY (moving ones wander around the yard). Grab tool with mouse and touch: press on a dummy to pick it up, drag to carry, let go to throw. Letting go over the shredder drops it in (chopped); landing on the crusher plate triggers the press. Hard throws splat blood on landing. Test: scripts/smoke-sandbox.mjs, 8/8 pass (mouse + touch).
+
+## Tactical update (branch feature/tactical; NOT deployed; main = live Pages build)
+Leave-off point, updated as work lands. Started 4:06 AM Phoenix, 2026-11-29.
+- Done: realistic soldier model (src/soldier.js; olive multicam + plate carrier + helmet/goggles + gloves + tan boots + blue
+  star patch; evil team black/charcoal + red patch), free hands, any weapon attaches; procedural walk vs run gait (arm swing,
+  weight shift, knee bend), carry weight slows cadence; limp + dangling arm when wounded; static meshes merged for perf.
+- Done: all guns re-modelled (src/guns.js: M9, M4 (new free default), MP5, M870, M24, M134) + knife + frag grenade tools.
+  Barrel smoke wisps after firing (fx.barrelSmoke), muzzle flash/recoil/sounds kept.
+- Done: war mode "Soldiers vs Evil" (MODES.war, 6v6, fixed map) on The Trenches (shared/maps.js buildTrenches: zigzag
+  front + support lines, communication trenches, sally-port steps, flanking sap; bots nav the trenches at 1.3 grid).
+  Visuals src/trenches.js: plank revetments, posts, sandbags, duckboards, wet mud, puddles, craters, barbed wire, pines,
+  fog, overcast, rain.
+- Done: first-person default (src/viewmodel.js hands + item, bob, sway, kick, sprint lower), V = third person.
+- Done: Roblox-style hotbar (1-5 keys, wheel/Q, click/tap): 2 guns (two hands) + knife + frags + grab tool. Shift / RUN
+  sprint; run speed depends on carried guns' weight.
+- Done: locational damage (sim hitZone/_hit/_sever): head/torso lethal, arm -> unusable, drop to ONE item, leg -> limp,
+  heavy gun or second hit severs (bleed-out). Knife: cuts on the part, 3 slices sever a limb/head, 4 torso kill.
+  Grenades: 2 per life on the hip, bounce, blast with cover check, sever/kill. Gore toggle respected.
+- Done: sandbox dummies are soldiers (shred/crush/grab/throw/clean up).
+- Tests: scripts/smoke-tactical.mjs (new), plus older smoke-launch / smoke-sandbox. Demo: scripts/record-tactical-demo.mjs
+  -> /workspace/r6shooter-media/tactical-demo.mp4 (frame-stepped with ?capture).
+- Perf note: headless swiftshader runs war mode at ~4 fps (12 soldiers x ~54 draw calls); real GPUs are fine. Use
+  ?quality=low for tests. Next perf step if needed: merge soldier parts further / LOD distant soldiers.

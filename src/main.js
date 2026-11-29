@@ -41,6 +41,7 @@ let quality = 'high';
 function applySettings() {
   const s = store.get().settings;
   quality = s.quality === 'auto' ? (MOBILE ? 'low' : 'high') : s.quality;
+  if (params.get('quality')) quality = params.get('quality');   // test / perf override
   renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'low' ? 1 : 2));
   renderer.shadowMap.enabled = quality !== 'low';
   sfx.setVolume(s.volume); fx.gore = s.gore !== false;
@@ -654,8 +655,10 @@ function updateHud(dt) {
 
 // ---------- main loop ----------
 let last = performance.now(), fpsAcc = 0, fpsN = 0;
+// ?capture: frames are stepped by the demo recorder (__game.step) at a fixed dt, for smooth videos on slow machines
+const CAPTURE = params.has('capture'); let capDt = 1 / 30;
 function frame() {
-  const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const now = performance.now(), dt = CAPTURE ? capDt : Math.min(0.05, (now - last) / 1000); last = now;
   local.now += dt;
   if (mode !== 'game') vm.group.visible = false;
   if (mode === 'menu') menuFrame(dt);
@@ -674,7 +677,7 @@ function frame() {
   fx.update(dt);
   renderer.render(scene, camera);
   fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
-  requestAnimationFrame(frame);
+  if (!CAPTURE) requestAnimationFrame(frame);
 }
 
 // ---------- wiring ----------
@@ -746,7 +749,7 @@ bindSettings(applySettings);
 applySettings();
 makeThumbs();
 if (!store.get().warned && !params.has('nowarn')) show('warning'); else enterMenu();
-requestAnimationFrame(frame);
+if (!CAPTURE) requestAnimationFrame(frame);
 
 // ---------- test hooks (used by scripts/smoke.mjs) ----------
 window.__game = {
@@ -766,7 +769,7 @@ window.__game = {
   },
   /** test-only: nudge local player position (server still applies its anti-teleport check) */
   setPos(x, y, z) { local.p.x = x; local.p.y = y; local.p.z = z; },
-  input,
+  input, step(n = 1, dt = 1 / 30) { capDt = dt; for (let i = 0; i < n; i++) frame(); }, vm, selectSlot, throwNade, knifeAction,
   avatarIds() { return [...avatars.keys()]; },
   avatarOf(id) { return avatars.get(id)?.av; }, get conn() { return conn; }, get host() { return host; }, fx, sandbox,
   enterSandbox, exitSandbox, project(x, y, z) { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, startGame, createPrivate, joinPrivate, setLook: setAvatarLook,

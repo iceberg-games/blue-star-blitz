@@ -128,7 +128,7 @@ export function buildTrenchWorld(map, { shadows = true } = {}) {
   stakes.forEach(([x, z, s], k) => { e.set(0, 0, s * 0.45); q.setFromEuler(e); pos.set(x, H - 0.05, z); stIM.setMatrixAt(k, m4.compose(pos, q, sc)); }); group.add(stIM);
   // ---- pines: tall trunks, layered drooping foliage, fading into the fog ----
   const trees = [];
-  for (let k = 0; k < 260; k++) {
+  for (let k = 0; k < (shadows ? 260 : 130); k++) {
     let x = (rnd() - 0.5) * 230, z = (rnd() - 0.5) * 230;
     const inside = Math.abs(x) < half - 2 && Math.abs(z) < half - 2;
     if (inside) { if (Math.abs(z) < 34 || rnd() < 0.6) continue; const i = Math.floor((x + half) / cell), j = Math.floor((z + half) / cell); if (isOpen(i, j) || isOpen(i + 1, j) || isOpen(i - 1, j) || isOpen(i, j + 1) || isOpen(i, j - 1)) continue; }
@@ -152,7 +152,7 @@ export function buildTrenchWorld(map, { shadows = true } = {}) {
   if (shadows) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const s = half + 6; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 160 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; }
   group.add(sun, sun.target);
   // ---- rain ----
-  const N = 3500, rp = new Float32Array(N * 6), rv = new Float32Array(N);
+  const N = shadows ? 3500 : 1200, rp = new Float32Array(N * 6), rv = new Float32Array(N);
   for (let i = 0; i < N; i++) { const x = (rnd() - 0.5) * 50, y = rnd() * 25, z = (rnd() - 0.5) * 50; rp.set([x, y, z, x + 0.05, y - 0.55, z], i * 6); rv[i] = 22 + rnd() * 8; }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3));
   const rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#c8d2da', transparent: true, opacity: 0.35 })); rain.frustumCulled = false; group.add(rain);

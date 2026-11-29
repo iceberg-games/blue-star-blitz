@@ -6,6 +6,7 @@
 // game's 2.62-unit player height; root stays at scale 1 (fx crush scales root).
 import * as THREE from 'three';
 import { buildCharm } from './cosmeticsModels.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const S = 2.62 / 1.8;           // meters -> game units
 const TEAM = {
@@ -127,9 +128,30 @@ export class Soldier {
     }
     this.walk = 0; this.gun = null; this.recoil = 0; this.cos = {}; this.look = look; this.charm = null;
     this.gunMount = new THREE.Group(); torso.add(this.gunMount);
+    this._mergeStatic();
     this.carry = 1; this.disabled = {};   // carry = weapons carried (gait weight), disabled.armL etc.
     this._v = { t: new THREE.Vector3(), q: new THREE.Quaternion(), qi: new THREE.Quaternion(), u: new THREE.Vector3(), e: new THREE.Vector3(), f: new THREE.Vector3(), n: new THREE.Vector3(), down: new THREE.Vector3(0, -1, 0) };
     this.pose(0, {});
+  }
+  /** Performance: merge each node's decorative leaf meshes (pouches, straps, buckles...) per material into one mesh,
+   *  cutting ~118 draw calls per soldier to ~35. Keeps named parts (this.meshes), the head group, grenades, charm. */
+  _mergeStatic() {
+    const keep = new Set(Object.values(this.meshes));
+    const skip = new Set([this.headGroup, this.gunMount, this.charmHolder].filter(Boolean));
+    const nodes = []; this.body.traverse(o => nodes.push(o));
+    for (const node of nodes) {
+      if (skip.has(node)) continue;
+      let up = node, inSkip = false; while (up) { if (skip.has(up)) { inSkip = true; break; } up = up.parent; } if (inSkip) continue;
+      const byMat = new Map();
+      for (const c of node.children) if (c.isMesh && !keep.has(c) && !c.children.length && c.visible && !Array.isArray(c.material)) (byMat.get(c.material) || byMat.set(c.material, []).get(c.material)).push(c);
+      for (const [mat, list] of byMat) {
+        if (list.length < 2) continue;
+        const geos = list.map(m => { m.updateMatrix(); let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); g = g.applyMatrix4(m.matrix); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.clearGroups(); return g; });
+        const merged = mergeGeometries(geos, false); if (!merged) continue;
+        for (const m of list) node.remove(m);
+        const mm = new THREE.Mesh(merged, mat); mm.castShadow = true; mm.receiveShadow = true; mm.name = 'merged'; node.add(mm);
+      }
+    }
   }
   setLook(look) { this.look = { ...this.look, ...look }; this._applyCharm(); }
   _applyCharm() {
