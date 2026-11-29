@@ -19,7 +19,7 @@ const wsq = `ws=${encodeURIComponent(WS)}`;
 try {
   // ---- warning + gore toggle ----
   const A = await client('A'), B = await client('B');
-  await A.goto(`${BASE}/?${wsq}`);
+  await A.goto(`${BASE}/?quality=low&${wsq}`);
   await A.waitForSelector('#warning:not(.hidden)', { timeout: 15000 });
   const wt = await A.textContent('#warning .warn-text');
   ok('content warning on first load', /gore and blood/.test(wt), wt.trim());
@@ -48,7 +48,7 @@ try {
 
   // ---- avatar + charm + server buy (first link brings local coins) ----
   await g(A, () => window.__game.setLook({ ...JSON.parse(localStorage.getItem('bsb:v1:look') || '{}'), torso: '#d62828', hat: 'none', charm: 'charm_star' }));
-  await B.goto(`${BASE}/?nowarn&${wsq}`);
+  await B.goto(`${BASE}/?quality=low&nowarn&${wsq}`);
   await B.waitForFunction(() => window.__game.conn?.ready, null, { timeout: 20000 });
 
   // ---- 1v1 matchmaking with 2 real clients ----
@@ -108,8 +108,8 @@ try {
   await A.click('#btn-pause'); await A.click('#btn-leave'); await B.click('#btn-pause'); await B.click('#btn-leave'); await sleep(400);
 
   // ---- server-checked shop buy (fresh player C: first link brings local coins into a signed wallet) ----
-  const C = await client('C'); await C.goto(`${BASE}/?nowarn&offline`); await sleep(800);
-  await g(C, () => window.__game.store.set('coins', 300)); await sleep(200); await C.goto(`${BASE}/?nowarn&${wsq}`);
+  const C = await client('C'); await C.goto(`${BASE}/?quality=low&nowarn&offline`); await sleep(800);
+  await g(C, () => window.__game.store.set('coins', 300)); await sleep(200); await C.goto(`${BASE}/?quality=low&nowarn&${wsq}`);
   await C.waitForFunction(() => window.__game.conn?.ready, null, { timeout: 20000 });
   {
   const A = C;

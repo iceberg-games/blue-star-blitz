@@ -37,7 +37,7 @@ async function killSomeone(page, ms = 45000) {
 // ---------- 1. offline flow ----------
 {
   const page = await newPage();
-  await page.goto(`${BASE}/?offline&nowarn&vote=3&round=90&results=3`);
+  await page.goto(`${BASE}/?quality=low&offline&nowarn&vote=3&round=90&results=3`);
   await page.waitForFunction(() => window.__game?.mode === 'menu');
   ok('menu shows Play / Shop / Settings', await page.isVisible('#btn-play') && await page.isVisible('#btn-shop') && await page.isVisible('#btn-settings'));
   await page.screenshot({ path: `${SHOTS}/1-menu.png` });
@@ -93,7 +93,7 @@ async function killSomeone(page, ms = 45000) {
 // ---------- 2. mobile viewport ----------
 {
   const page = await newPage({ ...devices['iPhone 13 landscape'] });
-  await page.goto(`${BASE}/?offline&nowarn&vote=1&round=60&mobile`);
+  await page.goto(`${BASE}/?quality=low&offline&nowarn&vote=1&round=60&mobile`);
   await page.waitForFunction(() => window.__game?.mode === 'menu');
   await page.screenshot({ path: `${SHOTS}/6-mobile-menu.png` });
   await page.tap('#btn-play');
@@ -120,7 +120,7 @@ async function killSomeone(page, ms = 45000) {
 // ---------- 3. multiplayer: 2 clients, server-side hit check ----------
 {
   const A = await newPage(), B = await newPage();
-  await A.goto(`${BASE}/?nowarn&ws=${encodeURIComponent(WS)}`); await B.goto(`${BASE}/?nowarn&ws=${encodeURIComponent(WS)}`);
+  await A.goto(`${BASE}/?quality=low&nowarn&ws=${encodeURIComponent(WS)}`); await B.goto(`${BASE}/?quality=low&nowarn&ws=${encodeURIComponent(WS)}`);
   await A.waitForFunction(() => window.__game?.mode === 'menu'); await B.waitForFunction(() => window.__game?.mode === 'menu');
   await A.evaluate(() => { const s = window.__game.store; s.setSetting('name', 'ClientA'); });
   await B.evaluate(() => { const s = window.__game.store; s.setSetting('name', 'ClientB'); });

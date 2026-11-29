@@ -474,8 +474,8 @@ function aimPoint(range) {
 
 function tryShoot(dt) {
   const w = WEAPONS[local.weapon];
-  const wants = AUTO_WEAPONS.has(w.id) ? input.firing : input.takeFirePressed();
-  if (!AUTO_WEAPONS.has(w.id)) { /* consumed */ } else input.takeFirePressed();
+  const tapped = input.takeFirePressed();
+  const wants = AUTO_WEAPONS.has(w.id) ? (input.firing || tapped) : tapped;   // a quick click still fires one round on auto guns
   if (w.spinUp) { local.spin = input.firing ? Math.min(w.spinUp, local.spin + dt) : Math.max(0, local.spin - dt * 0.8); sfx.minigunMotor(local.spin / w.spinUp); }
   else if (local.spin) { local.spin = 0; sfx.minigunMotor(0); }
   if (!wants || !local.alive || snap?.phase !== 'round') return;
