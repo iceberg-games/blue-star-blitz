@@ -94,6 +94,9 @@ function enterMenu() {
   $('hud').classList.add('hidden'); input.showTouch(false); input.enabled = false;
   show('menu'); refreshCoins();
   $('menu-net').textContent = serverUrl() ? 'Global public server' : 'Offline mode: bots only';
+  // no server (GitHub Pages build): hide online-only UI (matchmaking bar, private servers)
+  const online = !!serverUrl(); $('mm-bar').classList.toggle('hidden', !online); $('btn-private').classList.toggle('hidden', !online);
+  $('btn-sandbox').parentElement.classList.toggle('solo', !online);
   if (serverUrl()) ensureConn(false);
 }
 function menuFrame(dt) {
