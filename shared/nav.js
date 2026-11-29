@@ -5,8 +5,8 @@ const STEP = 2;
 
 export function buildNav(map) {
   if (map._nav) return map._nav;
-  const half = map.size / 2 - 1.2, boxes = mapAABBs(map), r = 0.75;
-  const n = Math.floor((half * 2) / STEP) + 1, origin = -half;
+  const STEP = map.navStep || 2, half = map.size / 2 - 1.2, boxes = mapAABBs(map), r = map.navR || 0.75;
+  const origin = map.navOrigin ?? -half, n = Math.floor((-origin * 2) / STEP) + 1;
   const walk = new Uint8Array(n * n);
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
     const x = origin + i * STEP, z = origin + j * STEP;

@@ -151,7 +151,7 @@ export class BotBrain {
     const turn = (fighting ? 7 : 5) * dt * (0.7 + this.skill * 0.6);
     me.yaw = wrap(me.yaw + Math.max(-turn, Math.min(turn, wrap(this.wantYaw - me.yaw))));
     me.pitch += (this.wantPitch - me.pitch) * Math.min(1, dt * 8);
-    const L = Math.hypot(mx, mz), sp = PLAYER.speed * 0.92 * (w.moveMul || 1);
+    const L = Math.hypot(mx, mz), sp = PLAYER.speed * 0.92 * (w.moveMul || 1) * (me.speedMul ?? 1);
     if (L > 0.01) { me.v.x = (mx / L) * sp; me.v.z = (mz / L) * sp; } else { me.v.x *= 0.5; me.v.z *= 0.5; }
     // stuck detection -> jump / repath
     if (L > 0.01) {

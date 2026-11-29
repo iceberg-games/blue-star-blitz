@@ -1,5 +1,6 @@
 // Builds a map's Three.js scene graph and gold coin meshes.
 import * as THREE from 'three';
+import { buildTrenchWorld } from './trenches.js';
 import { MAPS } from '../shared/maps.js';
 
 function gridTexture(base) {
@@ -11,6 +12,7 @@ function gridTexture(base) {
 }
 
 export function buildWorld(mapId, { shadows = true } = {}) {
+  if (MAPS[mapId]?.custom === 'trenches') return buildTrenchWorld(MAPS[mapId], { shadows });
   const map = MAPS[mapId], group = new THREE.Group(); group.name = 'world:' + mapId;
   const tex = gridTexture(map.ground); tex.repeat.set(map.size / 4, map.size / 4);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(map.size + 40, map.size + 40), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));

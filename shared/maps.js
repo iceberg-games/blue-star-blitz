@@ -106,3 +106,61 @@ MAPS.sandbox = {
   boxes: [[0, 3, -9, 30, 6, 1, '#b9c4d3'], [-15, 3, 0, 1, 6, 18, '#b9c4d3'], [15, 3, 0, 1, 6, 18, '#b9c4d3']],
   spawns: [[0, 0, 4, 0]], coins: [],
 };
+
+// ---------- TRENCHES (war mode): two zigzag front-line trenches facing each other across no-man's-land, with
+// communication trenches back to the dugouts. Built on a grid: plateau (parapet) cells are solid boxes 1.9 tall,
+// trench cells are open floor (y = 0). Exits: stepped sally ports cut toward no-man's-land. Bots navigate the trenches.
+export const TRENCH = { size: 104, cell: 1.3, H: 1.9 };
+function buildTrenches() {
+  const { size, cell, H } = TRENCH, n = Math.round(size / cell), half = size / 2;
+  const open = new Uint8Array(n * n), stepH = new Float32Array(n * n);   // 1 = trench floor; stepH>0 = stair cell
+  const cx = (i) => -half + (i + 0.5) * cell;
+  const carve = (pts, w = 1.35) => {
+    for (let s = 0; s < pts.length - 1; s++) {
+      const [x1, z1] = pts[s], [x2, z2] = pts[s + 1];
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const px = cx(i), pz = cx(j), dx = x2 - x1, dz = z2 - z1, L2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((px - x1) * dx + (pz - z1) * dz) / L2));
+        if (Math.hypot(px - (x1 + dx * t), pz - (z1 + dz * t)) <= w) open[i * n + j] = 1;
+      }
+    }
+  };
+  const zig = (z0, dir) => { const p = []; for (let x = -44, k = 0; x <= 44; x += 8, k++) { const z = z0 + (k % 2 ? 2.6 : 0) * dir; p.push([x, z], [x + 5, z]); } return p; };
+  carve(zig(24, 1)); carve(zig(-24, -1));                                    // front lines
+  carve(zig(40, 1)); carve(zig(-40, -1));                                    // support lines
+  for (const x of [-36, -6, 26]) { carve([[x, 25], [x + 3, 31], [x, 36], [x + 2, 41]]); carve([[-x, -25], [-x - 3, -31], [-x, -36], [-x - 2, -41]]); }  // communication trenches
+  carve([[-46, 24], [-43, 12], [-47, 0], [-43, -12], [-46, -24]]);             // flanking sap across no-man's-land (west edge)
+  // sally ports: 3 steps up toward no-man's-land
+  const ports = [];
+  for (const x of [-30, 0, 30]) for (const s of [1, -1]) {
+    const zEdge = s > 0 ? 22.4 : -22.4;
+    for (let k = 0; k < 3; k++) {
+      const z = zEdge - s * (k + 0.5) * cell * 1.0;
+      for (let dx = -1; dx <= 1; dx++) { const i = Math.floor((x + dx * cell + half) / cell), j = Math.floor((z + half) / cell); if (i >= 0 && j >= 0 && i < n && j < n && !open[i * n + j]) { stepH[i * n + j] = H * (k + 1) / 4; } }
+    }
+    ports.push([x, zEdge]);
+  }
+  // solid boxes: merge plateau runs along x per row; stairs as their own boxes
+  const boxes = [];
+  for (let j = 0; j < n; j++) {
+    let i = 0;
+    while (i < n) {
+      if (open[i * n + j] || stepH[i * n + j]) { i++; continue; }
+      let k = i; while (k < n && !open[k * n + j] && !stepH[k * n + j]) k++;
+      boxes.push([(-half + i * cell + -half + k * cell) / 2, H / 2, cx(j), (k - i) * cell, H, cell, 'plateau']); i = k;
+    }
+  }
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (stepH[i * n + j]) boxes.push([cx(i), stepH[i * n + j] / 2, cx(j), cell, stepH[i * n + j], cell, 'step']);
+  boxes.push(...walls(size, 6, 'edge'));
+  const floor = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (open[i * n + j]) floor.push([cx(i), cx(j)]);
+  const team = (zs) => floor.filter(([, z]) => zs(z)).filter((_, k) => k % 3 === 0).map(([x, z]) => [x, z]);
+  return {
+    id: 'trenches', name: 'The Trenches', blurb: 'Muddy zigzag trenches across no-man\'s-land', size, custom: 'trenches',
+    sky: '#8f989c', fog: '#9aa2a5', ground: '#4a3b2c', light: '#d6dbe0',
+    boxes, open, stepH, n, cell, H, ports, floor,
+    spawns: floor.filter((_, k) => k % 9 === 0).map(([x, z]) => [x, z]),
+    teamSpawns: [team(z => z > 26), team(z => z < -26)],
+    coins: [], navStep: 1.3, navR: 0.5, navOrigin: -size / 2 + cell / 2,
+  };
+}
+MAPS.trenches = buildTrenches();

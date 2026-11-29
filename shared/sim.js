@@ -10,21 +10,25 @@ import { cleanLook } from './cosmetics.js';
 export const MODES = {
   ffa: { label: 'Free-for-all', teams: 0, botFill: 6, maxPlayers: 10, killLimit: 25, roundTime: 180 },
   '1v1': { label: '1v1', teams: 2, teamSize: 1, botFill: 2, maxPlayers: 2, killLimit: 10, roundTime: 150 },
+  war: { label: 'Soldiers vs Evil', teams: 2, teamSize: 6, botFill: 12, maxPlayers: 12, killLimit: 40, roundTime: 300, fixedMap: 'trenches', maxCoins: 0, coinEvery: 9999 },
   '2v2': { label: '2v2', teams: 2, teamSize: 2, botFill: 4, maxPlayers: 4, killLimit: 15, roundTime: 180 },
 };
 export const DEFAULTS = { mode: 'ffa', voteTime: 12, resultsTime: 7, respawn: 3, protect: 1.5, maxCoins: 6, coinEvery: 6, fixedMap: null, maxRewind: 0.3 };
 export const HEAD_Y = 2.0;   // hits above this height (from the feet) are headshots
 /** Stylized hit zones (synced in kill events): top | head | armL | armR | legL | legR | body */
 export function hitZone(victim, pos, hit) {
+  // soldier proportions (game units, 2.62 tall): head top ~2.58, neck ~2.17, shoulders ~2.15, hips ~1.38, knees ~0.72
   const hy = hit[1] - pos.y;
-  if (hy >= 2.3) return 'top';
-  if (hy >= HEAD_Y) return 'head';
-  // avatar-local x (armR side is +x; avatar root yaw = gameYaw + PI)
   const lx = (hit[0] - pos.x) * -Math.cos(victim.yaw) + (hit[2] - pos.z) * Math.sin(victim.yaw);
-  if (hy >= 1.45 && Math.abs(lx) > 0.28) return lx > 0 ? 'armR' : 'armL';
-  if (hy < 0.6) return lx > 0 ? 'legR' : 'legL';
+  const side = lx > 0 ? 'R' : 'L';
+  if (hy >= 2.42) return 'top';
+  if (hy >= 2.16) return 'head';
+  if (hy >= 1.3 && Math.abs(lx) > 0.29) return (hy >= 1.85 ? 'uarm' : 'arm') + side;
+  if (hy < 1.36) return (hy < 0.72 ? 'leg' : 'thigh') + side;
   return 'body';
 }
+export const LIMB_OF = { armL: 'armL', uarmL: 'armL', armR: 'armR', uarmR: 'armR', legL: 'legL', thighL: 'legL', legR: 'legR', thighR: 'legR' };
+const HEAVY = new Set(['sniper', 'shotgun', 'minigun']);
 
 let _uid = 1;
 export class Sim {
@@ -35,6 +39,7 @@ export class Sim {
     this.time = 0;
     this.players = new Map();
     this.coins = new Map();     // cid -> {id,x,y,z,drop}
+    this.nades = [];
     this.events = [];
     this.mapId = MAP_IDS[0];
     this._coinTimer = 0;
@@ -72,7 +77,7 @@ export class Sim {
     while (bots.length < want) {
       const used = new Set(all.map(p => p.name));
       const name = BOT_NAMES.find(n => !used.has(n)) || ('Player' + Math.floor(Math.random() * 999));
-      const wpool = ['pistol', 'smg', 'smg', 'shotgun', 'sniper', 'pistol', 'minigun'];
+      const wpool = this.cfg.mode === 'war' ? ['rifle', 'rifle', 'rifle', 'rifle', 'smg', 'shotgun', 'sniper'] : ['pistol', 'rifle', 'smg', 'smg', 'shotgun', 'sniper', 'pistol', 'minigun'];
       const b = this.addPlayerRaw('b' + (_uid++), { name, bot: true, weapon: wpool[Math.floor(Math.random() * wpool.length)] });
       bots.push(b); all.push(b);
     }
@@ -100,15 +105,16 @@ export class Sim {
   _spawn(pl) {
     const m = this.map, others = [...this.players.values()].filter(o => o.alive && o !== pl && this.enemies(o, pl));
     let best = null, bestD = -1;
-    const spawns = pl.team >= 0 ? m.spawns.filter(([x, z]) => (pl.team === 0 ? x + z * 0.3 < 0 : x + z * 0.3 >= 0)) : m.spawns;
+    const spawns = pl.team >= 0 && m.teamSpawns ? m.teamSpawns[pl.team] : pl.team >= 0 ? m.spawns.filter(([x, z]) => (pl.team === 0 ? x + z * 0.3 < 0 : x + z * 0.3 >= 0)) : m.spawns;
     for (const [x, z] of (spawns.length ? spawns : m.spawns)) {
       const d = others.length ? Math.min(...others.map(o => Math.hypot(o.p.x - x, o.p.z - z))) : Math.random() * 10;
       const score = d + Math.random() * 4;
       if (score > bestD) { bestD = score; best = [x, z]; }
     }
     pl.p = { x: best[0], y: 0, z: best[1] }; pl.v = { x: 0, y: 0, z: 0 };
-    pl.yaw = Math.atan2(best[0], best[1]); pl.pitch = 0; // face map center (yaw 0 looks toward -z)
+    pl.yaw = m.teamSpawns && pl.team >= 0 ? (pl.team === 0 ? 0 : Math.PI) : Math.atan2(best[0], best[1]); pl.pitch = 0; // face map center (yaw 0 looks toward -z)
     pl.alive = true; pl.seq++; pl.protectUntil = this.time + this.cfg.protect; pl.spin = 0;
+    pl.wounds = {}; pl.slices = {}; pl.bleedOutAt = 0; pl.speedMul = 1; pl.nades = 2;
     pl.brain?.reset();
     this.emit({ t: 'spawn', id: pl.id, p: [pl.p.x, pl.p.y, pl.p.z], seq: pl.seq });
   }
@@ -174,11 +180,90 @@ export class Sim {
     }
     this.emit({ t: 'shot', id, o, ends, w: w.id });
     for (const b of this.players.values()) if (b.brain) b.brain.heardShot(pl);
-    if (victim) this._kill(pl, victim, w, vDir, vHead, vZone);
+    if (victim) this._hit(pl, victim, w, vDir, vZone);
     return true;
   }
 
+  /** Locational damage: head/torso lethal; limbs wound (arm unusable / limp), heavy guns or a second hit sever the limb -> bleed out. */
+  _hit(killer, victim, w, dir, zone) {
+    const limb = LIMB_OF[zone];
+    if (!limb) return this._kill(killer, victim, w, dir, zone === 'top' || zone === 'head', zone);
+    victim.wounds ||= {};
+    if (HEAVY.has(w.id) || victim.wounds[limb]) this._sever(killer, victim, w, dir, zone, limb, 5);
+    else { victim.wounds[limb] = 1; this._mobility(victim); this.emit({ t: 'wound', k: killer.id, v: victim.id, z: zone, w: w.id, dir }); victim.brain?.heardShot?.(killer); }
+  }
+  _sever(killer, victim, w, dir, zone, limb, bleedSecs) {
+    victim.wounds ||= {}; victim.wounds[limb] = 2; this._mobility(victim);
+    const at = this.time + bleedSecs; if (!victim.bleedOutAt || at < victim.bleedOutAt) { victim.bleedOutAt = at; victim.bleedBy = killer.id; victim.bleedW = w.id; victim.bleedDir = dir; }
+    this.emit({ t: 'sever', k: killer.id, v: victim.id, z: zone, w: w.id, dir });
+  }
+  _mobility(p) {
+    let m = 1; for (const l of ['legL', 'legR']) m *= p.wounds?.[l] === 2 ? 0.35 : p.wounds?.[l] ? 0.6 : 1;
+    p.speedMul = m;
+  }
+  /** Knife: short-range slice. Each slice leaves a cut; 3 on a limb/head severs it, 4 on the torso kills. */
+  melee(id, o, d) {
+    const pl = this.players.get(id); if (!pl || !pl.alive || this.phase !== 'round') return false;
+    if (this.time - (pl.lastMelee || -9) < 0.42) return false; pl.lastMelee = this.time;
+    if (!Array.isArray(o) || !Array.isArray(d) || ![...o, ...d].every(Number.isFinite)) return false;
+    const L = Math.hypot(...d) || 1; d = d.map(x => x / L);
+    const wallT = rayWorld(this.map, o, d, 2.6); let hitT = wallT, hitP = null;
+    for (const other of this.players.values()) { if (!other.alive || !this.enemies(pl, other)) continue; const b = playerBox(other.p); b.minX -= 0.2; b.maxX += 0.2; b.minZ -= 0.2; b.maxZ += 0.2; const t = rayAABB(o, d, b, hitT); if (t < hitT) { hitT = t; hitP = other; } }
+    this.emit({ t: 'swing', id });
+    if (!hitP || this.time < hitP.protectUntil) return true;
+    const at = [o[0] + d[0] * hitT, o[1] + d[1] * hitT, o[2] + d[2] * hitT];
+    const zone = hitZone(hitP, hitP.p, at), part = LIMB_OF[zone] || (zone === 'top' || zone === 'head' ? 'head' : 'torso');
+    hitP.slices ||= {}; const n = (hitP.slices[part] = (hitP.slices[part] || 0) + 1);
+    const W = WEAPONS.knife || { id: 'knife' };
+    this.emit({ t: 'slice', k: id, v: hitP.id, z: zone, part, n, at, dir: d });
+    if (part === 'head' && n >= 3) this._kill(pl, hitP, W, d, true, 'head');
+    else if (part === 'torso' && n >= 4) this._kill(pl, hitP, W, d, false, 'body');
+    else if (LIMB_OF[zone] && n >= 3 && hitP.wounds?.[part] !== 2) this._sever(pl, hitP, W, d, zone, part, 6);
+    else if (LIMB_OF[zone] && n >= 2 && !hitP.wounds?.[part]) { hitP.wounds ||= {}; hitP.wounds[part] = 1; this._mobility(hitP); }
+    return true;
+  }
+  /** Frag grenade: thrown from o with velocity v; bounces, explodes after the fuse. */
+  grenade(id, o, v) {
+    const pl = this.players.get(id); if (!pl || !pl.alive || this.phase !== 'round') return false;
+    if ((pl.nades ?? 2) <= 0 || this.time - (pl.lastNade || -9) < 1) return false;
+    if (![...o, ...v].every(Number.isFinite)) return false;
+    pl.nades = (pl.nades ?? 2) - 1; pl.lastNade = this.time;
+    const sp = Math.hypot(...v), k = sp > 22 ? 22 / sp : 1;
+    this.nades.push({ id: 'n' + (_uid++), by: id, p: { x: o[0], y: o[1], z: o[2] }, v: { x: v[0] * k, y: v[1] * k, z: v[2] * k }, fuse: this.time + 2.6 });
+    this.emit({ t: 'throw', id });
+    return true;
+  }
+  _tickNades(dt) {
+    for (const n of [...this.nades]) {
+      n.v.y -= 20 * dt;
+      const step = [n.v.x * dt, n.v.y * dt, n.v.z * dt], L = Math.hypot(...step);
+      if (L > 1e-6) {
+        const d = step.map(x => x / L), t = rayWorld(this.map, [n.p.x, n.p.y, n.p.z], d, L + 0.15);
+        if (t < L + 0.15) {                                  // bounce: reflect the dominant axis, lose energy
+          const ax = Math.abs(d[1]) > 0.6 ? 'y' : Math.abs(d[0]) > Math.abs(d[2]) ? 'x' : 'z';
+          n.v[ax] *= -0.35; n.v.x *= 0.7; n.v.z *= 0.7; if (ax === 'y' && Math.abs(n.v.y) < 1.5) n.v.y = 0;
+        } else { n.p.x += step[0]; n.p.y += step[1]; n.p.z += step[2]; }
+      }
+      if (n.p.y < 0.12) { n.p.y = 0.12; n.v.y = Math.abs(n.v.y) * 0.3; n.v.x *= 0.8; n.v.z *= 0.8; }
+      if (this.time >= n.fuse) {
+        this.nades.splice(this.nades.indexOf(n), 1);
+        const at = [n.p.x, n.p.y, n.p.z], by = this.players.get(n.by), W = WEAPONS.grenade || { id: 'grenade' };
+        this.emit({ t: 'boom', at, id: n.id });
+        if (!by) continue;
+        for (const p of this.players.values()) {
+          if (!p.alive || (p !== by && !this.enemies(by, p))) continue;
+          const c = [p.p.x, p.p.y + 1.3, p.p.z], dist = Math.hypot(c[0] - at[0], c[1] - at[1], c[2] - at[2]);
+          if (dist > 8) continue;
+          const dd = [c[0] - at[0], c[1] - at[1] + 0.5, c[2] - at[2]].map(x => x / (dist || 1));
+          if (rayWorld(this.map, at, dd, dist) < dist - 0.6) continue;    // cover blocks the blast
+          if (dist < 3.2) { const z = ['armL', 'armR', 'legL', 'legR', 'uarmL', 'thighR'][Math.floor(Math.random() * 6)]; this._sever(by, p, W, dd, z, LIMB_OF[z], 0); this._kill(by, p, W, dd, false, z); }
+          else if (dist < 8) { const z = ['armL', 'armR', 'legL', 'legR'][Math.floor(Math.random() * 4)]; if (Math.random() < 0.6) this._sever(by, p, W, dd, z, LIMB_OF[z], 4); else this._hit(by, p, W, dd, z); }
+        }
+      }
+    }
+  }
   _kill(killer, victim, w, dir, head = false, zone = 'body') {
+    if (!victim.alive) return;
     victim.alive = false; victim.deaths++; victim.respawnAt = this.time + this.cfg.respawn;
     killer.kills++;
     victim.brain?.onDeath(killer);
@@ -246,6 +331,10 @@ export class Sim {
       return;
     }
     if (this.phase === 'results') { if (this.time >= this.phaseEnds) this._startVote(); return; }
+    this._tickNades(dt);
+    for (const p of this.players.values()) if (p.alive && p.bleedOutAt && this.time >= p.bleedOutAt) {
+      const k = this.players.get(p.bleedBy) || p; p.bleedOutAt = 0; this._kill(k, p, WEAPONS[p.bleedW] || { id: p.bleedW || 'grenade' }, p.bleedDir || [0, 0, 1], false, 'bleed');
+    }
     // round
     for (const p of this.players.values()) {
       if (!p.alive) { if (this.time >= p.respawnAt) this._spawn(p); continue; }
@@ -277,7 +366,8 @@ export class Sim {
       tm: Math.round(this.time * 1000), phase: this.phase, left: Math.max(0, Math.round((this.phaseEnds - this.time) * 10) / 10),
       map: this.mapId,
       pl: [...this.players.values()].map(p => ({ id: p.id, n: p.name, b: p.bot ? 1 : 0, x: r(p.p.x), y: r(p.p.y), z: r(p.p.z),
-        yw: r(p.yaw), pt: r(p.pitch), w: p.weapon, a: p.alive ? 1 : 0, k: p.kills, d: p.deaths, s: p.seq, pr: this.time < p.protectUntil ? 1 : 0, lk: p.look, tm: p.team })),
+        yw: r(p.yaw), pt: r(p.pitch), w: p.weapon, a: p.alive ? 1 : 0, k: p.kills, d: p.deaths, s: p.seq, pr: this.time < p.protectUntil ? 1 : 0, lk: p.look, tm: p.team, wd: p.wounds && Object.keys(p.wounds).length ? p.wounds : undefined, bl: p.bleedOutAt ? 1 : 0, gn: p.nades ?? 2 })),
+      nd: this.nades.map(n => [n.id, r(n.p.x), r(n.p.y), r(n.p.z)]),
       mode: this.cfg.mode, ts: this.cfg.teams ? this.teamScores() : null, kl: this.cfg.killLimit,
       coins: [...this.coins.values()].map(c => [c.id, r(c.x), r(c.y), r(c.z)]),
     };

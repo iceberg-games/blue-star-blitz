@@ -181,7 +181,8 @@ export class FX {
     this.damage(avatar, zone, d);
     const tmpQ = new THREE.Quaternion(), chest = new THREE.Vector3();
     const groundY = this.floorY(root.position.x, root.position.y + 1, root.position.z);
-    this.add(new THREE.Object3D(), 6, (it, dt, k) => {
+    this.mess.add(root);
+    this.add(new THREE.Object3D(), avatar.isSoldier ? 40 : 6, (it, dt, k) => {
       const t = it.max - it.life;
       vel.y -= 20 * dt; root.position.addScaledVector(vel, dt);
       // lying-down pivot: body falls to ~90deg; root origin is at feet so lift slightly when flat
@@ -198,12 +199,12 @@ export class FX {
       root.updateMatrixWorld(true); avatar.bones.torso.getWorldPosition(chest);
       burstT -= dt;
       if (bursts < 5 && burstT <= 0) { bursts++; burstT = rand(0.12, 0.22); this.splatter(chest, d, bursts === 1 ? 12 : 4, bursts === 1 ? 1.3 : 0.8); }
-      if (landed && !pooled && t > 0.6) { pooled = true; this.pool(chest.x, chest.y, chest.z, heavy ? 1.6 : 0.9); }
+      if (landed && !pooled && t > 0.6) { pooled = true; this.pool(chest.x, chest.y, chest.z, heavy ? 1.6 : 0.9, avatar.isSoldier ? 60 : 9); }
       dripT -= dt;
       if (t < 1.6 && dripT <= 0) { dripT = rand(0.07, 0.13); this.droplet(chest); }
       // fade out/sink at the end
       if (k < 0.25) { root.position.y -= dt * 0.4; avatar.allMats.forEach(m => { m.transparent = true; m.opacity = k / 0.25; }); }
-    }, () => { this.scene.remove(root); avatar.dispose(); onDone?.(); });
+    }, () => { this.scene.remove(root); this.mess.delete(root); avatar.dispose(); onDone?.(); });
     // floor drips under and around where they fall (staggered so it looks like dripping)
     const base = root.position.clone().addScaledVector(d, 1.3);
     for (let i = 0; i < 7; i++) this.later((150 + i * rand(120, 260)) / 1000, () => this.drip(base.x + rand(-0.8, 0.8), base.y + 0.5, base.z + rand(-0.8, 0.8)));
@@ -273,7 +274,62 @@ export class FX {
   }
 
   /** Apply a hit-zone effect to an avatar about to ragdoll: top | head | armL | armR | legL | legR | body */
+  /** Persistent bleeding from a stump/wound object: drips + droplets for `secs`, leaving drops/pools that stay. */
+  bleed(obj, secs = 25, rate = 0.22) {
+    if (!this.gore) return;
+    let t = 0, acc = 0; const wp = new THREE.Vector3();
+    this.add(new THREE.Object3D(), secs, (it, dt) => {
+      t += dt; acc += dt; if (acc < rate * (1 + t / 12)) return; acc = 0;
+      if (!obj.parent) { it.life = 0; return; }
+      obj.getWorldPosition(wp); this.droplet(wp);
+    });
+  }
+  /** Sever a soldier part at its joint: the part (bone group + children) flies off with physics, both cut faces get the
+   *  approved flesh cap (pale pink, dark red rim, drips), heavy spray, persistent bleeding from the stump. */
+  sever(av, boneName, dir, { w = 0.1, d = 0.1, facing = -1, force = 1 } = {}) {
+    const bone = av.bones[boneName]; if (!bone || !bone.parent || bone.userData.severed) return null;
+    bone.userData.severed = true;
+    const parent = bone.parent; parent.updateMatrixWorld(true);
+    const stump = this.woundCap(parent, w, d, bone.position.y, facing, 0.12); stump.position.x = bone.position.x; stump.position.z = bone.position.z;
+    const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3();
+    bone.matrixWorld.decompose(wp, wq, ws);
+    parent.remove(bone);
+    const piece = new THREE.Group(); piece.position.copy(wp); piece.quaternion.copy(wq); piece.scale.copy(ws);
+    bone.position.set(0, 0, 0); bone.quaternion.identity(); piece.add(bone);
+    this.woundCap(bone, w, d, 0, -facing, 0.1);
+    const out = dir.clone().setY(0).normalize();
+    const v = out.multiplyScalar(rand(3, 5) * force).add(new THREE.Vector3(rand(-1, 1), rand(3, 5.5) * force, rand(-1, 1)));
+    this.chunk(piece, v, { bleed: true, half: 0.08 });
+    stump.getWorldPosition(wp);
+    const up = new THREE.Vector3(0, facing, 0).applyQuaternion(stump.getWorldQuaternion(wq)).add(new THREE.Vector3(0, 0.5, 0)).normalize();
+    this.spray(wp, up, 16); this.splatter(wp, dir, 14, 1.3); this.decals(wp, dir, 4);
+    for (let i = 1; i <= 8; i++) this.later(i * 0.12, () => { if (stump.parent) { stump.getWorldPosition(wp); this.spray(wp, up, 3); } });
+    this.bleed(stump, 30, 0.18); this.bleed(bone, 12, 0.35);
+    return piece;
+  }
+  /** Soldier hit-zone damage. */
+  damageSoldier(av, zone, dir) {
+    const wp = new THREE.Vector3();
+    if (zone === 'top') {                                   // approved half-head look: helmet knocked off, head cut flat, flesh cap
+      if (av.helmet?.parent) { av.helmet.getWorldPosition(wp); const hq = av.helmet.getWorldQuaternion(new THREE.Quaternion()); const hs = av.helmet.getWorldScale(new THREE.Vector3());
+        av.helmet.parent.remove(av.helmet); const h = new THREE.Group(); h.position.copy(wp); h.quaternion.copy(hq); h.scale.copy(hs); h.add(av.helmet); av.helmet.position.set(0, 0, 0);
+        this.chunk(h, dir.clone().multiplyScalar(4).add(new THREE.Vector3(0, 5, 0)), { bleed: false, half: 0.1 }); }
+      const hg = av.headGroup; for (const c of [...hg.children]) if (c !== av.meshes.head) c.visible = c.geometry?.type === 'CylinderGeometry' && c.position.y < 0;
+      const head = av.meshes.head; head.scale.y *= 0.62; head.position.y -= 0.03;
+      const cap = this.woundCap(hg, 0.17, 0.18, 0.035, 1, 0.09);
+      hg.updateMatrixWorld(true); cap.getWorldPosition(wp);
+      this.spray(wp, new THREE.Vector3(0, 1, 0), 18); this.splatter(wp, new THREE.Vector3(0, 1, 0).add(dir.clone().multiplyScalar(0.4)), 14, 1.2);
+      for (let i = 1; i <= 6; i++) this.later(i * 0.15, () => { if (cap.parent) { cap.getWorldPosition(wp); this.spray(wp, new THREE.Vector3(0, 1, 0), 4); } });
+      this.bleed(cap, 30, 0.2); return;
+    }
+    if (zone === 'head') return this.sever(av, 'head', dir, { w: 0.11, d: 0.11, facing: 1, force: 1.3 });
+    if (zone === 'armL' || zone === 'armR') return this.sever(av, 'fore' + zone[3], dir, { w: 0.085, d: 0.085 });
+    if (zone === 'uarmL' || zone === 'uarmR') return this.sever(av, 'arm' + zone[4], dir, { w: 0.1, d: 0.1 });
+    if (zone === 'legL' || zone === 'legR') return this.sever(av, 'shin' + zone[3], dir, { w: 0.11, d: 0.11 });
+    if (zone === 'thighL' || zone === 'thighR') return this.sever(av, 'leg' + zone[5], dir, { w: 0.14, d: 0.14 });
+  }
   damage(av, zone, dir) {
+    if (av.isSoldier) { if (this.gore && zone && zone !== 'body') this.damageSoldier(av, zone, dir); return; }
     if (!this.gore || !zone || zone === 'body' || zone === 'head') return;
     const wp = new THREE.Vector3(), up = new THREE.Vector3();
     if (zone === 'top') {
@@ -304,8 +360,8 @@ export class FX {
   }
 
   /** A loose blocky chunk with simple physics; stays until Clean Up (or 25 s). Leaves blood where it lands. */
-  chunk(mesh, vel, { bleed = true } = {}) {
-    const av = new THREE.Vector3(rand(-8, 8), rand(-8, 8), rand(-8, 8)), half = 0.12;
+  chunk(mesh, vel, { bleed = true, half = 0.12 } = {}) {
+    const av = new THREE.Vector3(rand(-8, 8), rand(-8, 8), rand(-8, 8));
     let rest = false;
     this.scene.add(mesh); this.mess.add(mesh);
     this.add(new THREE.Object3D(), 25, (it, dt, k) => {
