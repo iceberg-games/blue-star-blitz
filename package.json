@@ -1,0 +1,16 @@
+{
+  "name": "star-blitz",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Blue Star Blitz - kid-friendly R6 arena shooter (v1)",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5300",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 5301",
+    "server": "node server/index.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": { "three": "^0.169.0", "ws": "^8.18.0" },
+  "devDependencies": { "vite": "^5.4.21", "playwright": "1.48.2" }
+}
