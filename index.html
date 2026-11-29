@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#14244a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Blue Star Blitz</title>
+  <link rel="icon" href="/star.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="menu" class="screen">
+    <div class="menu-card">
+      <div class="logo"><span class="logo-star">★</span><div><div class="logo-top">BLUE STAR</div><div class="logo-main">BLITZ</div></div></div>
+      <div class="coinbar"><span class="coin-icon"></span><b id="menu-coins">0</b></div>
+      <button class="big play" id="btn-play">▶ PLAY</button>
+      <div class="row2"><button class="big" id="btn-shop">SHOP</button><button class="big" id="btn-settings">SETTINGS</button></div>
+      <div class="sub" id="menu-net">Global public server</div>
+      <div class="foot">A Blue Star game · kid friendly</div>
+    </div>
+  </div>
+
+  <div id="shop" class="screen hidden">
+    <div class="panel">
+      <div class="panel-head"><h2>Shop</h2><div class="coinbar"><span class="coin-icon"></span><b id="shop-coins">0</b></div><button class="x" data-back>✕</button></div>
+      <div class="shop-grid" id="shop-grid"></div>
+    </div>
+  </div>
+
+  <div id="settings" class="screen hidden">
+    <div class="panel narrow">
+      <div class="panel-head"><h2>Settings</h2><button class="x" data-back>✕</button></div>
+      <label>Player name <input id="set-name" maxlength="16" placeholder="Player" /></label>
+      <label>Mouse sensitivity <input id="set-sens" type="range" min="0.2" max="3" step="0.1" /></label>
+      <label>Touch look sensitivity <input id="set-touch" type="range" min="0.3" max="3" step="0.1" /></label>
+      <label>Volume <input id="set-vol" type="range" min="0" max="1" step="0.05" /></label>
+      <label>Graphics <select id="set-q"><option value="auto">Auto</option><option value="high">High</option><option value="low">Low (faster)</option></select></label>
+      <label class="check"><input id="set-inv" type="checkbox" /> Invert look up/down</label>
+      <label class="check"><input id="set-fps" type="checkbox" /> Show FPS</label>
+      <div class="hint">PC: WASD move · Mouse aim · Left click shoot · Right click scope (sniper) · Space jump · 1-5 / wheel switch guns · Tab scores · Esc menu</div>
+    </div>
+  </div>
+
+  <div id="connecting" class="screen hidden"><div class="panel narrow center"><h2 id="conn-text">Finding a server…</h2></div></div>
+
+  <div id="vote" class="screen hidden">
+    <div class="panel">
+      <div class="panel-head"><h2>Vote for the next map</h2><div class="timer" id="vote-timer">10</div></div>
+      <div class="vote-grid" id="vote-grid"></div>
+      <div class="sub">Players in room: <span id="vote-count">1</span></div>
+    </div>
+  </div>
+
+  <div id="results" class="screen hidden">
+    <div class="panel narrow">
+      <div class="panel-head"><h2>Round over!</h2><div class="timer" id="res-timer">5</div></div>
+      <div id="res-list"></div>
+      <div class="sub">Next map vote soon…</div>
+    </div>
+  </div>
+
+  <div id="hud" class="hidden">
+    <div class="hud-top"><div id="hud-map"></div><div id="hud-timer">3:00</div><div id="hud-kills">0 kills</div></div>
+    <div class="hud-coins coinbar"><span class="coin-icon"></span><b id="hud-coins">0</b></div>
+    <div id="mini-board"></div>
+    <div id="killfeed"></div>
+    <div id="crosshair"><i></i><i></i><i></i><i></i></div>
+    <div id="hitmarker">✕</div>
+    <div id="guns-bar"></div>
+    <div id="popups"></div>
+    <div id="scoreboard" class="hidden"></div>
+    <div id="death" class="hidden"><div class="death-card"><div id="death-by">Eliminated</div><div id="death-timer">Respawning in 3</div></div></div>
+    <div id="scope" class="hidden"><div class="scope-ring"></div></div>
+    <div id="lock-hint" class="hidden">Click to aim · Esc for menu</div>
+    <button id="btn-pause">II</button>
+    <div id="fps"></div>
+  </div>
+  <div id="pause" class="screen hidden"><div class="panel narrow center"><h2>Paused</h2>
+    <button class="big play" id="btn-resume">RESUME</button><button class="big" id="btn-leave">LEAVE GAME</button></div></div>
+  <div id="toast"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{ "name": "Blue Star Blitz", "short_name": "Blitz", "start_url": "/", "display": "fullscreen", "orientation": "landscape", "background_color": "#14244a", "theme_color": "#14244a", "icons": [{ "src": "/star.svg", "sizes": "any", "type": "image/svg+xml" }] }
