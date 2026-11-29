@@ -1,0 +1,21 @@
+<!doctype html><html><body style="margin:0;background:#333"><script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Soldier } from '/src/soldier.js';
+import { buildGun } from '/src/guns.js';
+const W = 1600, H = 900, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.outputColorSpace = THREE.SRGBColorSpace; r.autoClear = false; r.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.append(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color('#2d2f33');
+sc.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; sc.environmentIntensity = 0.35;
+sc.add(new THREE.HemisphereLight('#dfe6ee', '#3a3630', 0.6)); const dl = new THREE.DirectionalLight('#fff', 1.6); dl.position.set(2, 4, 3); sc.add(dl);
+const q = new URLSearchParams(location.search), speed = Number(q.get('speed') || 0);
+const a = new Soldier({ team: 0 }); sc.add(a.root); a.setGun(buildGun(q.get('gun') || 'rifle'));
+const b = new Soldier({ team: 0 }); b.root.position.set(2.2, 0, 0); sc.add(b.root);
+const c = new Soldier({ team: 1 }); c.root.position.set(-2.2, 0, 0); sc.add(c.root); c.setGun(buildGun('smg'));
+for (let i = 0; i < Number(q.get('steps') || 1); i++) { a.pose(1 / 30, { speed }); b.pose(1 / 30, { speed: speed || 0 }); c.pose(1 / 30, { speed }); }
+const guns = ['pistol', 'rifle', 'smg', 'shotgun', 'sniper', 'minigun'].map((id, i) => { const g = buildGun(id); g.rotation.y = -Math.PI / 2; g.position.set(20, 3 - i * 0.55, 0); sc.add(g); return g; });
+const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 80);
+const views = [[[0, 1.6, 7.5], [0, 1.35, 0]], [[3.2, 1.8, 3.2], [0, 1.4, 0]], [[0.5, 2.5, 1.5], [0, 2.3, 0]], [[20, 1.65, 5.5], [20, 1.65, 0]]];
+views.forEach(([p, t], i) => { const x = (i % 2) * W / 2, y = (i < 2 ? 1 : 0) * H / 2; r.setViewport(x, y, W / 2, H / 2); r.setScissor(x, y, W / 2, H / 2); r.setScissorTest(true); cam.aspect = (W / 2) / (H / 2); cam.updateProjectionMatrix(); cam.position.set(...p); cam.lookAt(...t); r.render(sc, cam); });
+window.__png = r.domElement.toDataURL('image/png').split(',')[1];
+</script></body></html>
