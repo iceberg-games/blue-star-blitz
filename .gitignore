@@ -4,3 +4,4 @@ dist
 shots
 *.local
 chrome-preview-profile
+server/.wallet-secret

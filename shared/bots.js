@@ -27,7 +27,7 @@ export class BotBrain {
   }
   onDeath(killer) { this.grudge = killer?.id; }
   heardShot(shooter) {
-    if (shooter === this.pl || !this.pl.alive || this.target) return;
+    if (shooter === this.pl || !this.pl.alive || this.target || !this.sim.enemies(this.pl, shooter)) return;
     const d = Math.hypot(shooter.p.x - this.pl.p.x, shooter.p.z - this.pl.p.z);
     if (d < 32 && Math.random() < 0.7) { this.lastKnown = [shooter.p.x, shooter.p.z]; this.lastSeenAt = this.sim.time - 1; }
   }
@@ -47,7 +47,7 @@ export class BotBrain {
   pickTarget() {
     let best = null, bestScore = Infinity;
     for (const o of this.sim.players.values()) {
-      if (o === this.pl || !o.alive) continue;
+      if (o === this.pl || !o.alive || !this.sim.enemies(this.pl, o)) continue;
       if (!this.canSee(o)) continue;
       const d = Math.hypot(o.p.x - this.pl.p.x, o.p.z - this.pl.p.z);
       const score = d - (o.id === this.grudge ? 8 : 0) - (o.id === this.target?.id ? 6 : 0);

@@ -2,7 +2,7 @@
 // (small spiky deep-crimson particles modeled on Colin's Roblox 'Blood Effect Particle Splatter' reference),
 // dark red floor drip cylinders, ragdolls, coin sparkles. Everything is small and fades in a few seconds.
 import * as THREE from 'three';
-import { rayWorld } from '../shared/physics.js';
+import { rayWorld, rayWorldHit } from '../shared/physics.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -45,7 +45,7 @@ function spikyGeometry() {
 
 export class FX {
   constructor(scene, getMap) {
-    this.scene = scene; this.getMap = getMap; this.items = [];
+    this.scene = scene; this.getMap = getMap; this.items = []; this.gore = true; this.mess = new Set();   // mess = long-lived blood/chunks (Clean Up)
     this.flashTex = radialTexture([[0, 'rgba(255,255,230,1)'], [0.25, 'rgba(255,220,90,0.95)'], [0.6, 'rgba(255,120,20,0.45)'], [1, 'rgba(255,80,0,0)']]);
     this.smokeTex = radialTexture([[0, 'rgba(200,200,200,0.6)'], [1, 'rgba(200,200,200,0)']]);
     this.splatTex = [1, 2, 3, 4, 5].map(splatTexture);
@@ -110,6 +110,7 @@ export class FX {
 
   // ---------- hit splatter: small spiky crimson bursts that move, spread, spin and shrink ----------
   splatter(p, dir, count = 6, size = 1) {
+    if (!this.gore) return;
     for (let i = 0; i < count; i++) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.splatTex[i % 5], transparent: true, depthWrite: false }));
       const s0 = rand(0.3, 0.55) * size; sp.scale.setScalar(s0 * 0.4); sp.position.copy(p);
@@ -139,6 +140,7 @@ export class FX {
 
   // ---------- floor drips: flat dark red cylinders on the ground that fade after a few seconds ----------
   drip(x, y, z, r = rand(0.08, 0.28)) {
+    if (!this.gore) return;
     const fy = this.floorY(x, y, z);
     const m = new THREE.Mesh(this.dripGeo, this.bloodMat.clone());
     m.material.color.set(Math.random() < 0.5 ? '#5e0707' : '#741010');
@@ -153,6 +155,7 @@ export class FX {
   }
   /** Drop of liquid that falls from p and leaves a drip cylinder where it lands. */
   droplet(p) {
+    if (!this.gore) return;
     const m = new THREE.Mesh(this.spikyGeos[0], this.bloodMat.clone()); m.scale.setScalar(0.035); m.position.copy(p);
     const v = new THREE.Vector3(rand(-0.6, 0.6), rand(-0.5, 0.6), rand(-0.6, 0.6)), floor = this.floorY(p.x, p.y, p.z);
     this.add(m, 2, (it, dt) => {
@@ -166,7 +169,7 @@ export class FX {
    * Turn an avatar into a falling ragdoll. The body tips over along the shot direction, bounces,
    * and its limbs flop with damped springs. Spawns splatter bursts + drips in sequence along the fall.
    */
-  ragdoll(avatar, dir, onDone) {
+  ragdoll(avatar, dir, onDone, { zone = 'body', heavy = false } = {}) {
     const root = avatar.root;
     const d = new THREE.Vector3(dir?.[0] || 0, 0, dir?.[2] || 1); if (d.lengthSq() < 1e-4) d.set(0, 0, 1); d.normalize();
     const vel = d.clone().multiplyScalar(rand(2.5, 4)).setY(rand(1.5, 2.6));
@@ -174,7 +177,8 @@ export class FX {
     let angle = 0, angVel = rand(5, 7), landed = false;
     const baseQ = root.quaternion.clone();
     const limbs = ['armL', 'armR', 'legL', 'legR', 'head'].map(n => ({ b: avatar.bones[n], v: new THREE.Vector3(rand(-8, 8), rand(-8, 8), rand(-8, 8)), rest: new THREE.Euler(rand(-1.4, 0.8), rand(-0.6, 0.6), rand(-1.2, 1.2)) }));
-    let dripT = 0, burstT = 0.05, bursts = 0;
+    let dripT = 0, burstT = 0.05, bursts = 0, pooled = false;
+    this.damage(avatar, zone, d);
     const tmpQ = new THREE.Quaternion(), chest = new THREE.Vector3();
     const groundY = this.floorY(root.position.x, root.position.y + 1, root.position.z);
     this.add(new THREE.Object3D(), 6, (it, dt, k) => {
@@ -193,7 +197,8 @@ export class FX {
       // spiky splatter bursts in sequence along the fall + light drip trail
       root.updateMatrixWorld(true); avatar.bones.torso.getWorldPosition(chest);
       burstT -= dt;
-      if (bursts < 5 && burstT <= 0) { bursts++; burstT = rand(0.12, 0.22); this.splatter(chest, d, bursts === 1 ? 7 : 3, bursts === 1 ? 1 : 0.7); }
+      if (bursts < 5 && burstT <= 0) { bursts++; burstT = rand(0.12, 0.22); this.splatter(chest, d, bursts === 1 ? 12 : 4, bursts === 1 ? 1.3 : 0.8); }
+      if (landed && !pooled && t > 0.6) { pooled = true; this.pool(chest.x, chest.y, chest.z, heavy ? 1.6 : 0.9); }
       dripT -= dt;
       if (t < 1.6 && dripT <= 0) { dripT = rand(0.07, 0.13); this.droplet(chest); }
       // fade out/sink at the end
@@ -202,6 +207,164 @@ export class FX {
     // floor drips under and around where they fall (staggered so it looks like dripping)
     const base = root.position.clone().addScaledVector(d, 1.3);
     for (let i = 0; i < 7; i++) this.later((150 + i * rand(120, 260)) / 1000, () => this.drip(base.x + rand(-0.8, 0.8), base.y + 0.5, base.z + rand(-0.8, 0.8)));
+  }
+
+  // ---------- stylized blocky damage (approved look: half-head-ref.jpg) ----------
+  // Flat-colored, Roblox-like: the block is shortened, the cut face gets a pale pink flesh cap with a dark red
+  // border rim, dark red drips run down the sides, and small droplets spray from the cut. No wounds/bones/organs.
+  /**
+   * Build a wound cap on `parent` at local height y for a block w x d.
+   * facing +1: cap faces up (head), drips run DOWN the sides over the block (length up to `side`).
+   * facing -1: cap faces down (limb end), drips hang down off the end edge.
+   */
+  woundCap(parent, w, d, y, facing = 1, side = 0.4) {
+    const g = new THREE.Group(); g.position.y = y; parent.add(g);
+    const rimMat = new THREE.MeshStandardMaterial({ color: '#9b1010', roughness: 0.45 });
+    const fleshMat = new THREE.MeshStandardMaterial({ color: '#f0a99a', roughness: 0.7 });
+    const dripMat = new THREE.MeshStandardMaterial({ color: '#8e0d0d', roughness: 0.35, metalness: 0.05 });
+    // thin inset rim + flesh plate on the cut face, a small block-colored margin left around it (like the reference)
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(w * 0.93, 0.012, d * 0.93), rimMat); rim.position.y = facing * 0.006; g.add(rim);
+    const flesh = new THREE.Mesh(new THREE.BoxGeometry(w * 0.8, 0.014, d * 0.8), fleshMat); flesh.position.y = facing * 0.0075; g.add(flesh);
+    // drips: flat rounded streaks that start at the rim and run along the side faces, ending in a teardrop blob
+    const drips = [], sides = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+    const k = Math.max(w, d) / 0.62;
+    for (const [sx, sz] of sides) {
+      const n = Math.random() < 0.2 ? 0 : 1 + (Math.random() < 0.55 ? 1 : 0);
+      for (let i = 0; i < n; i++) {
+        const along = n === 2 ? (i ? rand(0.12, 0.34) : rand(-0.34, -0.12)) : rand(-0.3, 0.3);
+        const len = rand(0.35, 1) * side, r = rand(0.022, 0.032) * k;
+        const drip = new THREE.Group();
+        drip.position.set(sx ? sx * (w / 2 + 0.004) : along * w, 0, sz ? sz * (d / 2 + 0.004) : along * d);
+        drip.rotation.y = sx ? Math.PI / 2 : 0;                     // local z = face normal -> flatten along it
+        const streak = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.85, 1, 10), dripMat); streak.scale.z = 0.45; drip.add(streak);
+        const blob = new THREE.Mesh(new THREE.SphereGeometry(r * 1.35, 12, 8), dripMat); blob.scale.set(1, 1.25, 0.5); drip.add(blob);
+        // a short run over the top edge so the drip connects to the rim
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(r * 2, 0.012, 0.06 * k), dripMat); lip.position.set(0, facing * 0.004, -0.03 * k * (sx || sz) * (sx ? 1 : 1)); drip.add(lip);
+        lip.position.z = -0.03 * k; drip.scale.set(1, 1, sx ? (sx > 0 ? 1 : -1) : (sz > 0 ? 1 : -1));
+        g.add(drip);
+        drips.push({ drip, streak, blob, len, r, speed: rand(0.6, 1.2) });
+        streak.scale.y = 0.001; blob.position.y = 0;
+      }
+    }
+    // grow the drips over ~1.5 s (frame-driven, follows ragdoll since it's parented)
+    this.add(new THREE.Object3D(), 1.6, (it, dt) => {
+      for (const D of drips) {
+        const L = Math.min(D.len, (D.drip.userData.l || 0) + dt * D.speed * D.len * 1.3); D.drip.userData.l = L;
+        D.streak.scale.y = Math.max(0.001, L); D.streak.position.y = -facing * L / 2;
+        D.blob.position.y = -facing * L;
+      }
+    });
+    return g;
+  }
+  /** Small droplets spraying up/out from a point (the reference's droplets above the cut). */
+  spray(p, up, n = 8) {
+    if (!this.gore) return;
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(this.dropGeo || (this.dropGeo = new THREE.SphereGeometry(1, 8, 6)), this.bloodMat.clone());
+      const r = rand(0.02, 0.045); m.scale.set(r, r * 1.5, r); m.position.copy(p).add(new THREE.Vector3(rand(-0.2, 0.2), 0, rand(-0.2, 0.2)));
+      const v = up.clone().multiplyScalar(rand(1.5, 3.6)).add(new THREE.Vector3(rand(-0.8, 0.8), 0, rand(-0.8, 0.8)));
+      const floor = this.floorY(p.x, p.y, p.z);
+      this.add(m, 2.5, (it, dt) => {
+        v.y -= 12 * dt; m.position.addScaledVector(v, dt);
+        m.lookAt(m.position.clone().add(v)); m.rotateX(Math.PI / 2);   // stretch along motion (teardrop)
+        if (m.position.y <= floor + 0.02) { it.life = 0; this.drip(m.position.x, floor + 0.05, m.position.z, rand(0.04, 0.1)); }
+      });
+    }
+  }
+
+  /** Apply a hit-zone effect to an avatar about to ragdoll: top | head | armL | armR | legL | legR | body */
+  damage(av, zone, dir) {
+    if (!this.gore || !zone || zone === 'body' || zone === 'head') return;
+    const wp = new THREE.Vector3(), up = new THREE.Vector3();
+    if (zone === 'top') {
+      const m = av.meshes.head, full = 0.62, h = full * 0.78;
+      m.scale.y = h; m.position.y = h / 2;                                // shortened from the top, bottom anchored
+      const skin = av.mats.skin; m.material = [skin, skin, skin, skin, skin, skin];   // face removed
+      if (av.cos.hat) av.cos.hat.visible = false;
+      if (av.cos.acc && av.cos.acc.parent === av.bones.head) av.cos.acc.visible = false;
+      const cap = this.woundCap(av.bones.head, 0.62, 0.62, h, 1, h * 0.6);
+      av.bones.head.updateMatrixWorld(true); cap.getWorldPosition(wp); up.set(0, 1, 0).applyQuaternion(cap.getWorldQuaternion(new THREE.Quaternion()));
+      this.spray(wp, up, 10); this.splatter(wp, up.clone().add(dir.clone().multiplyScalar(0.4)), 10, 1);
+      for (let i = 1; i <= 5; i++) this.later(i * 0.16, () => { cap.getWorldPosition(wp); up.set(0, 1, 0).applyQuaternion(cap.getWorldQuaternion(new THREE.Quaternion())); this.spray(wp, up, 3); });
+      return;
+    }
+    const bone = av.bones[zone], m = av.meshes[zone]; if (!bone || !m) return;
+    const L = 0.55; m.scale.y = L; m.position.y = -L / 2;                 // shortened from the end (pivot at shoulder/hip)
+    const cap = this.woundCap(bone, 0.5, 0.5, -L, -1, L * 0.5);
+    if (zone === 'armR') av.handR.position.y = -L;
+    bone.updateMatrixWorld(true); cap.getWorldPosition(wp);
+    const out = new THREE.Vector3(0, -1, 0).applyQuaternion(cap.getWorldQuaternion(new THREE.Quaternion()));
+    this.spray(wp, out.clone().add(new THREE.Vector3(0, 0.6, 0)).normalize(), 8); this.splatter(wp, dir, 10, 1);
+    // the cut-off end of the block tumbles away, capped the same way on its cut face
+    const piece = new THREE.Group(); const pm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1 - L, 0.5), m.material); pm.castShadow = true; piece.add(pm);
+    this.woundCap(piece, 0.5, 0.5, (1 - L) / 2, 1, (1 - L) * 0.5);
+    piece.position.copy(wp); piece.quaternion.copy(bone.getWorldQuaternion(new THREE.Quaternion()));
+    this.chunk(piece, dir.clone().multiplyScalar(3).add(new THREE.Vector3(0, 2.5, 0)));
+    for (let i = 1; i <= 5; i++) this.later(i * 0.15, () => { cap.getWorldPosition(wp); this.droplet(wp); });
+  }
+
+  /** A loose blocky chunk with simple physics; stays until Clean Up (or 25 s). Leaves blood where it lands. */
+  chunk(mesh, vel, { bleed = true } = {}) {
+    const av = new THREE.Vector3(rand(-8, 8), rand(-8, 8), rand(-8, 8)), half = 0.12;
+    let rest = false;
+    this.scene.add(mesh); this.mess.add(mesh);
+    this.add(new THREE.Object3D(), 25, (it, dt, k) => {
+      if (!rest) {
+        vel.y -= 20 * dt; mesh.position.addScaledVector(vel, dt);
+        mesh.rotation.x += av.x * dt; mesh.rotation.y += av.y * dt; mesh.rotation.z += av.z * dt;
+        const floor = this.floorY(mesh.position.x, mesh.position.y + 0.5, mesh.position.z) + half;
+        if (mesh.position.y < floor) {
+          mesh.position.y = floor;
+          if (Math.abs(vel.y) > 2.5) { vel.y *= -0.3; vel.x *= 0.6; vel.z *= 0.6; av.multiplyScalar(0.5); if (bleed && this.gore) this.drip(mesh.position.x, floor, mesh.position.z, rand(0.1, 0.25)); }
+          else { rest = true; mesh.rotation.x = Math.round(mesh.rotation.x / (Math.PI / 2)) * (Math.PI / 2); mesh.rotation.z = Math.round(mesh.rotation.z / (Math.PI / 2)) * (Math.PI / 2); if (bleed && this.gore) this.pool(mesh.position.x, floor, mesh.position.z, rand(0.25, 0.5), 25); }
+        }
+      }
+      if (k < 0.1) mesh.scale.multiplyScalar(0.92);
+    }, () => { this.scene.remove(mesh); this.mess.delete(mesh); });
+  }
+
+  /** Spreading dark red pool on the floor under a body. */
+  pool(x, y, z, size = 1, life = 9) {
+    if (!this.gore) return;
+    const fy = this.floorY(x, y + 0.5, z);
+    const m = new THREE.Mesh(this.dripGeo, this.bloodMat.clone()); m.material.color.set('#5a0606'); m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2;
+    m.position.set(x + rand(-0.2, 0.2), fy + 0.015, z + rand(-0.2, 0.2)); m.scale.set(0.05, 0.01, 0.05); this.mess.add(m);
+    this.add(m, life, (it, dt, k) => {
+      const t = it.max - it.life, g = Math.min(1, t / 3.5), r = size * (1 - Math.pow(1 - g, 2));
+      m.scale.x = r; m.scale.z = r * 0.85; m.material.opacity = Math.min(0.95, k * 4);
+    }, () => this.mess.delete(m));
+  }
+
+  /** Splat decals on walls/floor behind a hit (raycast along the shot). */
+  decals(p, dir, count = 3) {
+    if (!this.gore) return;
+    const map = this.getMap();
+    for (let i = 0; i < count; i++) {
+      const d = dir.clone().add(new THREE.Vector3(rand(-0.35, 0.35), rand(-0.5, 0.2), rand(-0.35, 0.35))).normalize();
+      const h = rayWorldHit(map, p.toArray(), d.toArray(), 5); if (!h) continue;
+      const n = new THREE.Vector3(...h.n), at = p.clone().addScaledVector(d, h.t).addScaledVector(n, 0.012);
+      const sp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: this.splatTex[i % 5], transparent: true, depthWrite: false, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3 }));
+      sp.position.copy(at); sp.lookAt(at.clone().add(n)); sp.rotateZ(Math.random() * 6.28);
+      const s = rand(0.35, 0.8) * (1 - h.t / 7); sp.scale.setScalar(0.01); this.mess.add(sp);
+      this.add(sp, 14, (it, dt, k) => { const t = it.max - it.life; sp.scale.setScalar(s * Math.min(1, t * 8)); sp.material.opacity = Math.min(1, k * 4); }, () => this.mess.delete(sp));
+    }
+  }
+
+  /** Poof (gore off): a white smoke puff instead of blood. */
+  poof(p) {
+    for (let i = 0; i < 14; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smokeTex, transparent: true, depthWrite: false, color: '#ffffff' }));
+      s.position.copy(p).add(new THREE.Vector3(rand(-0.5, 0.5), rand(0, 2), rand(-0.5, 0.5))); const v = new THREE.Vector3(rand(-2, 2), rand(0.5, 2.5), rand(-2, 2));
+      this.add(s, 0.8, (it, dt, k) => { s.position.addScaledVector(v, dt); v.multiplyScalar(1 - dt * 3); s.scale.setScalar(0.6 + (1 - k) * 1.4); s.material.opacity = k; });
+    }
+  }
+
+  /** Remove every chunk, pool, decal and drip (sandbox Clean Up). */
+  cleanUp() {
+    for (const it of this.items) { if (this.mess.has(it.obj) || it.obj.material === undefined && it.max >= 20) it.life = Math.min(it.life, 0.0001); }
+    for (const it of this.items) if (it.obj.isMesh && it.obj.geometry === this.dripGeo) it.life = 0.0001;
+    for (const m of this.mess) this.scene.remove(m);
+    this.mess.clear();
   }
 
   coinSparkle(p) {

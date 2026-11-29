@@ -71,3 +71,17 @@ export function spreadDir(d, spread, rnd = Math.random) {
   const out = [d[0] + (rnd() - 0.5) * 2 * spread, d[1] + (rnd() - 0.5) * 2 * spread, d[2] + (rnd() - 0.5) * 2 * spread];
   const L = Math.hypot(...out); return out.map(x => x / L);
 }
+
+/** Nearest wall/floor hit with surface normal: { t, n:[x,y,z] } or null. */
+export function rayWorldHit(map, o, d, maxT) {
+  let best = maxT, n = null;
+  if (d[1] < 0) { const t = -o[1] / d[1]; if (t < best) { best = t; n = [0, 1, 0]; } }
+  for (const b of mapAABBs(map)) {
+    const t = rayAABB(o, d, b, best);
+    if (t < best) {
+      best = t; const p = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t], e = 1e-3;
+      n = Math.abs(p[0] - b.minX) < e ? [-1, 0, 0] : Math.abs(p[0] - b.maxX) < e ? [1, 0, 0] : Math.abs(p[1] - b.maxY) < e ? [0, 1, 0] : Math.abs(p[1] - b.minY) < e ? [0, -1, 0] : Math.abs(p[2] - b.minZ) < e ? [0, 0, -1] : [0, 0, 1];
+    }
+  }
+  return n ? { t: best, n } : null;
+}

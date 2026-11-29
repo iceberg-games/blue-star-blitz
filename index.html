@@ -19,15 +19,64 @@
       <div class="logo"><span class="logo-star">★</span><div><div class="logo-top">BLUE STAR</div><div class="logo-main">BLITZ</div></div></div>
       <div class="coinbar"><span class="coin-icon"></span><b id="menu-coins">0</b></div>
       <button class="big play" id="btn-play">▶ PLAY</button>
-      <div class="row2"><button class="big" id="btn-shop">SHOP</button><button class="big" id="btn-settings">SETTINGS</button></div>
+      <div class="row3"><button class="big" id="btn-shop">SHOP</button><button class="big" id="btn-avatar">AVATAR</button><button class="big" id="btn-settings">SETTINGS</button></div>
+      <button class="big" id="btn-private">PRIVATE SERVERS</button>
       <div class="sub" id="menu-net">Global public server</div>
-      <div class="foot">A Blue Star game · kid friendly</div>
+      <div class="foot">A Blue Star game · Early Access</div>
+    </div>
+    <div id="mm-bar">
+      <div class="mm-title">MATCHMAKING</div>
+      <button class="mm" data-mode="1v1"><b>1v1</b><span>Duel</span></button>
+      <button class="mm" data-mode="2v2"><b>2v2</b><span>Teams</span></button>
+      <button class="mm main" data-mode="ffa"><b>FREE-FOR-ALL</b><span>Main mode</span></button>
+      <div class="mm-online" id="mm-online"></div>
+    </div>
+  </div>
+
+  <div id="warning" class="screen hidden">
+    <div class="panel narrow center">
+      <h2>⚠ Warning</h2>
+      <p class="warn-text">Warning: this game contains some gore and blood.</p>
+      <button class="big play" id="btn-warn-ok">CONTINUE</button>
+    </div>
+  </div>
+
+  <div id="searching" class="screen hidden">
+    <div class="panel narrow center">
+      <h2 id="search-title">Finding players…</h2>
+      <div class="search-spin">★</div>
+      <div id="search-info" class="sub"></div>
+      <button class="big" id="btn-search-cancel">CANCEL</button>
+    </div>
+  </div>
+
+  <div id="private" class="screen hidden">
+    <div class="panel narrow">
+      <div class="panel-head"><h2>Private servers</h2><button class="x" data-back>✕</button></div>
+      <h3>Create</h3>
+      <label>Mode <select id="pv-mode"><option value="ffa">Free-for-all</option><option value="1v1">1v1</option><option value="2v2">2v2</option></select></label>
+      <label>Map <select id="pv-map"><option value="">Vote each round</option></select></label>
+      <label class="check"><input id="pv-bots" type="checkbox" checked /> Fill empty spots with bots</label>
+      <button class="big play" id="btn-pv-create">CREATE SERVER</button>
+      <h3>Join with a code</h3>
+      <div class="join-row"><input id="pv-code" maxlength="5" placeholder="ABCDE" autocomplete="off" /><button class="big" id="btn-pv-join">JOIN</button></div>
+      <div class="sub err" id="pv-err"></div>
+    </div>
+  </div>
+
+  <div id="editor" class="screen hidden">
+    <div class="panel editor-panel">
+      <div class="panel-head"><h2>Avatar</h2><div class="coinbar"><span class="coin-icon"></span><b id="ed-coins">0</b></div><button class="x" data-back>✕</button></div>
+      <div class="tabs" id="ed-tabs"></div>
+      <div class="ed-grid" id="ed-grid"></div>
+      <div class="sub">Tip: buy more items in the Shop. Everyone in your server sees your look.</div>
     </div>
   </div>
 
   <div id="shop" class="screen hidden">
     <div class="panel">
       <div class="panel-head"><h2>Shop</h2><div class="coinbar"><span class="coin-icon"></span><b id="shop-coins">0</b></div><button class="x" data-back>✕</button></div>
+      <div class="tabs" id="shop-tabs"><button data-tab="guns" class="on">Guns</button><button data-tab="charm">Gun charms</button><button data-tab="hat">Hats</button><button data-tab="acc">Accessories</button><button data-tab="shirt">Shirts</button><button data-tab="pants">Pants</button></div>
       <div class="shop-grid" id="shop-grid"></div>
     </div>
   </div>
@@ -35,7 +84,8 @@
   <div id="settings" class="screen hidden">
     <div class="panel narrow">
       <div class="panel-head"><h2>Settings</h2><button class="x" data-back>✕</button></div>
-      <label>Player name <input id="set-name" maxlength="16" placeholder="Player" /></label>
+      <label>Username <span class="name-row"><input id="set-name" maxlength="16" placeholder="Player" /><button id="btn-name-save">Save</button></span></label>
+      <div class="sub err" id="name-err"></div>
       <label>Mouse sensitivity <input id="set-sens" type="range" min="0.2" max="3" step="0.1" /></label>
       <label>Touch look sensitivity <input id="set-touch" type="range" min="0.3" max="3" step="0.1" /></label>
       <label>Volume <input id="set-vol" type="range" min="0" max="1" step="0.05" /></label>
@@ -65,7 +115,8 @@
   </div>
 
   <div id="hud" class="hidden">
-    <div class="hud-top"><div id="hud-map"></div><div id="hud-timer">3:00</div><div id="hud-kills">0 kills</div></div>
+    <div class="hud-top"><div id="hud-map"></div><div id="hud-team" class="hidden"><span class="t0">BLUE <b id="ts0">0</b></span> – <span class="t1"><b id="ts1">0</b> RED</span></div><div id="hud-timer">3:00</div><div id="hud-kills">0 kills</div></div>
+    <div id="hud-code" class="hidden"></div>
     <div class="hud-coins coinbar"><span class="coin-icon"></span><b id="hud-coins">0</b></div>
     <div id="mini-board"></div>
     <div id="killfeed"></div>

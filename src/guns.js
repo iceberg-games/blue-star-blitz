@@ -52,6 +52,8 @@ export function buildGun(id) {
     muzzleZ = 1.25;
   }
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, w.id === 'minigun' ? 0.1 : 0.12, muzzleZ); g.add(muzzle);
-  g.userData.muzzle = muzzle; g.userData.id = w.id;
+  // charm anchor: left side of the receiver, just ahead of the grip (Rivals-style)
+  const charmAnchor = new THREE.Object3D(); charmAnchor.position.set(w.id === 'minigun' ? -0.17 : -0.085, 0.02, w.id === 'pistol' ? 0.12 : 0.18); g.add(charmAnchor);
+  g.userData.muzzle = muzzle; g.userData.id = w.id; g.userData.charmAnchor = charmAnchor;
   return g;
 }
