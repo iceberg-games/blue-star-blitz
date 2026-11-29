@@ -44,7 +44,8 @@ export class Sandbox {
   enter() { if (!this.group) this.build(); this.group.visible = true; while (this.dummies.length < 3) this.spawn(); }
   exit() { if (this.group) this.group.visible = false; for (const d of this.dummies) this.scene.remove(d.av.root); this.dummies = []; this.fx.cleanUp(); }
   spawn() {
-    const av = new Avatar(lookForId('dummy' + (this.n++))); const i = this.dummies.length;
+    const TORSOS = ['#3d7bd9', '#d62828', '#2fb46c', '#f28c28', '#8e44ad', '#1abc9c'];
+    const av = new Avatar({ skin: '#f5cd30', torso: TORSOS[this.n++ % TORSOS.length], legs: '#4a9e4a', shirt: 'shirt_plain', pants: 'pants_plain', hat: 'none', acc: 'none', charm: 'none' }); const i = this.dummies.length;
     av.root.position.set(-2 + i * 2, 0, 3); av.root.rotation.y = Math.PI; this.scene.add(av.root);
     const d = { av, state: 'idle', t: 0 }; this.dummies.push(d); return d;
   }

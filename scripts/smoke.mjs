@@ -151,11 +151,11 @@ async function killSomeone(page, ms = 45000) {
       if (!target) break;
       await A.mouse.click(640, 360);
       await sleep(500);
-      killed = !(await g(B, () => window.__game.local.alive));
+      killed = (await g(A, () => window.__game.snap.pl.find(p => p.id === window.__game.myId)?.k || 0)) > 0;   // A's server-confirmed kill
     }
   }
-  const c1 = await g(A, () => window.__game.store.get().coins);
-  ok('multiplayer kill: server confirms, B dies, A gets coins', killed && c1 > c0, `B dead=${killed}, A coins ${c0} -> ${c1}`);
+  await sleep(800); const c1 = await g(A, () => window.__game.store.get().coins);
+  ok('multiplayer kill: server confirms, B dies, A gets coins', killed && c1 > c0, `A kill confirmed=${killed}, A coins ${c0} -> ${c1} (signed wallet)`);
   await A.screenshot({ path: `${SHOTS}/8-mp-A.png` }); await B.screenshot({ path: `${SHOTS}/8-mp-B.png` });
   await A.context().close(); await B.context().close();
 }

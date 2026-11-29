@@ -534,7 +534,7 @@ function exitSandbox() { sandbox.exit(); $('sandbox-hud').classList.add('hidden'
 function sandboxFrame(dt) {
   sandbox.update(dt);
   camera.fov = 55; camera.updateProjectionMatrix();
-  camera.position.set(Math.sin(sbYaw) * 15, 7.5, 4 + Math.cos(sbYaw) * 11); camera.lookAt(0, 1.6, -1.5);
+  camera.position.set(Math.sin(sbYaw) * 12, 5.8, 3 + Math.cos(sbYaw) * 9.5); camera.lookAt(0, 1.4, -2);
 }
 canvas.addEventListener('pointerdown', (e) => { if (mode === 'sandbox') sbDrag = e.clientX; });
 addEventListener('pointermove', (e) => { if (mode === 'sandbox' && sbDrag != null) { sbYaw = Math.max(-0.9, Math.min(0.9, sbYaw - (e.clientX - sbDrag) * 0.005)); sbDrag = e.clientX; } });
