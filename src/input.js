@@ -62,7 +62,7 @@ export class Input {
       knob.style.transform = `translate(${dx}px, ${dy}px)`; this.move.x = dx / R; this.move.y = -dy / R;
     };
     const release = () => { stickId = null; this.move.x = this.move.y = 0; knob.style.transform = ''; };
-    stick.addEventListener('pointerdown', (e) => { stickId = e.pointerId; stick.setPointerCapture(e.pointerId); moveStick(e); e.preventDefault(); });
+    stick.addEventListener('pointerdown', (e) => { stickId = e.pointerId; try { stick.setPointerCapture(e.pointerId); } catch {} moveStick(e); e.preventDefault(); });
     stick.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) moveStick(e); });
     stick.addEventListener('pointerup', release); stick.addEventListener('pointercancel', release);
     // drag-to-look: any touch on the look layer (and dragging from the shoot button too)
@@ -71,10 +71,10 @@ export class Input {
     const lookMove = (e) => { const p = lookPts.get(e.pointerId); if (!p) return; this.look.dx += (e.clientX - p[0]) * 2.2; this.look.dy += (e.clientY - p[1]) * 2.2; p[0] = e.clientX; p[1] = e.clientY; };
     const lookUp = (e) => lookPts.delete(e.pointerId);
     const look = ui.querySelector('#touch-look');
-    look.addEventListener('pointerdown', (e) => { look.setPointerCapture(e.pointerId); lookDown(e); });
+    look.addEventListener('pointerdown', (e) => { try { look.setPointerCapture(e.pointerId); } catch {} lookDown(e); });
     look.addEventListener('pointermove', lookMove); look.addEventListener('pointerup', lookUp); look.addEventListener('pointercancel', lookUp);
     const shoot = ui.querySelector('#touch-shoot');
-    shoot.addEventListener('pointerdown', (e) => { shoot.setPointerCapture(e.pointerId); this.firing = true; this.firePressed = true; shoot.classList.add('on'); lookDown(e); e.preventDefault(); });
+    shoot.addEventListener('pointerdown', (e) => { try { shoot.setPointerCapture(e.pointerId); } catch {} this.firing = true; this.firePressed = true; shoot.classList.add('on'); lookDown(e); e.preventDefault(); });
     shoot.addEventListener('pointermove', lookMove);
     const shootUp = (e) => { this.firing = false; shoot.classList.remove('on'); lookUp(e); };
     shoot.addEventListener('pointerup', shootUp); shoot.addEventListener('pointercancel', shootUp);

@@ -148,8 +148,10 @@ export class Sim {
   }
   _startRound() {
     const tally = {}; for (const m of this.voteChoices) tally[m] = 0;
-    for (const v of Object.values(this.votes)) tally[v] = (tally[v] || 0) + 1;
-    // bots vote too, after humans: they only break ties
+    // humans decide; bot votes only count when no human voted (or to break a human tie)
+    const humanVotes = Object.entries(this.votes).filter(([id]) => !this.players.get(id)?.bot);
+    for (const [, v] of humanVotes) tally[v] = (tally[v] || 0) + 100;
+    for (const [id, v] of Object.entries(this.votes)) if (this.players.get(id)?.bot) tally[v] = (tally[v] || 0) + 1;
     const max = Math.max(...Object.values(tally));
     const top = this.voteChoices.filter(m => tally[m] === max);
     this.mapId = top[Math.floor(Math.random() * top.length)];
@@ -215,7 +217,7 @@ export class Sim {
   snapshot() {
     const r = (v) => Math.round(v * 100) / 100;
     const s = {
-      t: Math.round(this.time * 1000), phase: this.phase, left: Math.max(0, Math.round((this.phaseEnds - this.time) * 10) / 10),
+      tm: Math.round(this.time * 1000), phase: this.phase, left: Math.max(0, Math.round((this.phaseEnds - this.time) * 10) / 10),
       map: this.mapId,
       pl: [...this.players.values()].map(p => ({ id: p.id, n: p.name, b: p.bot ? 1 : 0, x: r(p.p.x), y: r(p.p.y), z: r(p.p.z),
         yw: r(p.yaw), pt: r(p.pitch), w: p.weapon, a: p.alive ? 1 : 0, k: p.kills, d: p.deaths, s: p.seq, pr: this.time < p.protectUntil ? 1 : 0, lk: p.look })),
