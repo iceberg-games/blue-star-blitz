@@ -43,13 +43,35 @@ export class Sandbox {
   setPress(y) { this.press.position.y = y + 0.3; const top = 5.85; this.piston.scale.y = Math.max(0.01, top - (y + 0.6)); this.piston.position.y = (top + y + 0.6) / 2; }
   enter() { if (!this.group) this.build(); this.group.visible = true; while (this.dummies.length < 3) this.spawn(); }
   exit() { if (this.group) this.group.visible = false; for (const d of this.dummies) this.scene.remove(d.av.root); this.dummies = []; this.fx.cleanUp(); }
-  spawn() {
+  spawn(moving = false) {
     const TORSOS = ['#3d7bd9', '#d62828', '#2fb46c', '#f28c28', '#8e44ad', '#1abc9c'];
     const av = new Avatar({ skin: '#f5cd30', torso: TORSOS[this.n++ % TORSOS.length], legs: '#4a9e4a', shirt: 'shirt_plain', pants: 'pants_plain', hat: 'none', acc: 'none', charm: 'none' }); const i = this.dummies.length;
     av.root.position.set(-2 + i * 2, 0, 3); av.root.rotation.y = Math.PI; this.scene.add(av.root);
-    const d = { av, state: 'idle', t: 0 }; this.dummies.push(d); return d;
+    const d = { av, state: moving ? 'wander' : 'idle', moving, t: 0, goal: null }; this.dummies.push(d); return d;
   }
-  next() { return this.dummies.find(d => d.state === 'idle') || this.spawn(); }
+  next() { return this.dummies.find(d => d.state === 'idle' || d.state === 'wander') || this.spawn(); }
+  /** Grab tool: pick the dummy under a ray (THREE.Raycaster). */
+  grab(ray) {
+    const roots = this.dummies.filter(d => d.state === 'idle' || d.state === 'wander').map(d => d.av.root);
+    const hit = ray.intersectObjects(roots, true)[0]; if (!hit) return null;
+    const d = this.dummies.find(x => { let o = hit.object; while (o) { if (o === x.av.root) return true; o = o.parent; } return false; });
+    if (!d) return null;
+    d.state = 'held'; d.vel = new THREE.Vector3(); d.prev = d.av.root.position.clone(); return d;
+  }
+  /** Move a held dummy to where the ray meets the horizontal plane at y=0 (lifted 1.5 m). */
+  drag(d, ray, dt) {
+    const t = -ray.ray.origin.y / (ray.ray.direction.y || -1e-6); if (!(t > 0)) return;
+    const p = ray.ray.origin.clone().addScaledVector(ray.ray.direction, Math.min(t, 40));
+    p.x = Math.max(-13, Math.min(13, p.x)); p.z = Math.max(-8, Math.min(12, p.z)); p.y = 1.5;
+    const R = d.av.root; d.vel.lerp(p.clone().sub(R.position).divideScalar(Math.max(dt, 1 / 60)), 0.5); R.position.copy(p);
+  }
+  release(d) {
+    if (d.state !== 'held') return;
+    const P = d.av.root.position, over = (M) => Math.abs(P.x - M.x) < 1.6 && Math.abs(P.z - M.z) < 1.6;
+    d.vel.multiplyScalar(0.6);
+    if (over(SHRED) || over(CRUSH)) d.vel.set(0, 0, 0);       // let go above a machine: drop straight in
+    d.state = 'thrown'; d.vel.y = Math.max(d.vel.y, 1) + 2.5; d.vel.clampLength(0, 18); d.spinV = new THREE.Vector3((Math.random() - 0.5) * 8, 0, (Math.random() - 0.5) * 8);
+  }
   /** Drop the next dummy into the shredder (it flies up and falls in). */
   shred() {
     if (this.busy.shred) return false; this.busy.shred = true;
@@ -66,6 +88,27 @@ export class Sandbox {
     for (const d of [...this.dummies]) {
       const R = d.av.root; d.t += dt;
       if (d.state === 'idle') { d.av.pose(dt, { speed: 0, pitch: 0 }); continue; }
+      if (d.state === 'wander') {            // moving dummy: walks between random spots in front of the machines
+        if (!d.goal || R.position.distanceTo(d.goal) < 0.4) d.goal = new THREE.Vector3(-9 + Math.random() * 18, 0, 1.5 + Math.random() * 7);
+        const dir = d.goal.clone().sub(R.position).setY(0).normalize();
+        R.position.addScaledVector(dir, dt * 3.2); R.rotation.set(0, Math.atan2(dir.x, dir.z), 0);
+        d.av.pose(dt, { speed: 1, pitch: 0 }); continue;
+      }
+      if (d.state === 'held') { R.rotation.x = Math.sin(this.t * 6) * 0.15; d.av.pose(dt, { speed: 0.6, pitch: 0, air: true }); continue; }
+      if (d.state === 'thrown') {
+        d.vel.y -= 20 * dt; R.position.addScaledVector(d.vel, dt); R.rotation.x += d.spinV.x * dt; R.rotation.z += d.spinV.z * dt;
+        R.position.x = Math.max(-14, Math.min(14, R.position.x)); R.position.z = Math.max(-8.4, Math.min(14, R.position.z));
+        const inShred = Math.abs(R.position.x - SHRED.x) < 1.4 && Math.abs(R.position.z - SHRED.z) < 1.4;
+        if (inShred && R.position.y < 2.6 && d.vel.y < 0) { this.dummies.splice(this.dummies.indexOf(d), 1); this.fx.shred(d.av, new THREE.Vector3(0, 1, 0.55).normalize(), { origin: SHRED.clone().add(new THREE.Vector3(0, 2.4, 0)) }); continue; }
+        if (R.position.y <= 0) {
+          R.position.y = 0; R.rotation.set(0, R.rotation.y, 0);
+          const onPlate = Math.abs(R.position.x - CRUSH.x) < 1.4 && Math.abs(R.position.z - CRUSH.z) < 1.4;
+          if (onPlate && !this.busy.crush) { this.busy.crush = true; d.state = 'pressing'; d.t = 0; R.position.set(CRUSH.x, 0.1, CRUSH.z); continue; }
+          if (this.fx.gore && d.vel.length() > 14) this.fx.splatter(R.position.clone().setY(0.5), d.vel.clone().setY(0.3).normalize(), 6, 1);
+          d.state = d.moving ? 'wander' : 'idle'; d.goal = null;
+        }
+        continue;
+      }
       if (d.state === 'toShred') {          // arc into the hopper over 0.9 s, tumbling
         const k = Math.min(1, d.t / 0.9), to = SHRED.clone().add(new THREE.Vector3(0, 1.4, 0));
         R.position.lerpVectors(d.from, to, k); R.position.y += Math.sin(k * Math.PI) * 3.2; R.rotation.x = k * 2.2; R.rotation.z = k * 0.6;

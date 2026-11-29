@@ -151,3 +151,6 @@ label.check { justify-content: flex-start; }
 .killfeed .hs, #killfeed .hs { color: #ffd34d; font-weight: 900; }
 .res-team { font-size: 26px; font-weight: 900; text-align: center; margin-bottom: 10px; }
 @media (max-width: 700px) { #sandbox-hud { width: 140px; right: 8px; } #sandbox-hud .big { font-size: 14px; padding: 9px 6px; } }
+
+#sandbox-hud .sb-tip { color: #fff; font-size: 12px; text-align: center; text-shadow: 0 1px 2px #000; }
+#sandbox-hud .big { padding: 10px 8px; }

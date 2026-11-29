@@ -532,15 +532,29 @@ function enterSandbox() {
 }
 function exitSandbox() { sandbox.exit(); $('sandbox-hud').classList.add('hidden'); mode = 'menu'; enterMenu(); }
 function sandboxFrame(dt) {
+  if (sbHeld && sbHeld.lastX != null) sandbox.drag(sbHeld, sbRayAt(sbHeld.lastX, sbHeld.lastY), dt);
   sandbox.update(dt);
   camera.fov = 55; camera.updateProjectionMatrix();
   camera.position.set(Math.sin(sbYaw) * 12, 5.8, 3 + Math.cos(sbYaw) * 9.5); camera.lookAt(0, 1.4, -2);
 }
-canvas.addEventListener('pointerdown', (e) => { if (mode === 'sandbox') sbDrag = e.clientX; });
-addEventListener('pointermove', (e) => { if (mode === 'sandbox' && sbDrag != null) { sbYaw = Math.max(-0.9, Math.min(0.9, sbYaw - (e.clientX - sbDrag) * 0.005)); sbDrag = e.clientX; } });
-addEventListener('pointerup', () => { sbDrag = null; });
+// grab tool (mouse + touch): press on a dummy to pick it up, drag to carry, release to throw. Press empty space to orbit.
+const sbRay = new THREE.Raycaster(); let sbHeld = null, sbPtr = new THREE.Vector2();
+function sbRayAt(x, y) { sbPtr.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); sbRay.setFromCamera(sbPtr, camera); return sbRay; }
+canvas.addEventListener('pointerdown', (e) => {
+  if (mode !== 'sandbox') return;
+  sbHeld = sandbox.grab(sbRayAt(e.clientX, e.clientY));
+  if (sbHeld) { sfx.playClick(); try { canvas.setPointerCapture(e.pointerId); } catch {} } else sbDrag = e.clientX;
+});
+addEventListener('pointermove', (e) => {
+  if (mode !== 'sandbox') return;
+  if (sbHeld) { sbHeld.lastX = e.clientX; sbHeld.lastY = e.clientY; return; }
+  if (sbDrag != null) { sbYaw = Math.max(-0.9, Math.min(0.9, sbYaw - (e.clientX - sbDrag) * 0.005)); sbDrag = e.clientX; }
+});
+addEventListener('pointerup', () => { if (sbHeld) sandbox.release(sbHeld); sbHeld = null; sbDrag = null; });
+addEventListener('pointercancel', () => { if (sbHeld) sandbox.release(sbHeld); sbHeld = null; sbDrag = null; });
 $('btn-sandbox').onclick = () => { sfx.playClick(); enterSandbox(); };
-$('sb-spawn').onclick = () => { sfx.playClick(); if (sandbox.dummies.length < 6) sandbox.spawn(); };
+$('sb-spawn').onclick = () => { sfx.playClick(); if (sandbox.dummies.length < 8) sandbox.spawn(false); };
+$('sb-spawn-move').onclick = () => { sfx.playClick(); if (sandbox.dummies.length < 8) sandbox.spawn(true); };
 $('sb-shred').onclick = () => { sfx.playClick(); sandbox.shred(); };
 $('sb-crush').onclick = () => { sfx.playClick(); sandbox.crush(); };
 $('sb-clean').onclick = () => { sfx.playClick(); sandbox.cleanUp(); toast('All clean!', 1200); };
@@ -581,5 +595,5 @@ window.__game = {
   input,
   avatarIds() { return [...avatars.keys()]; },
   avatarOf(id) { return avatars.get(id)?.av; }, get conn() { return conn; }, get host() { return host; }, fx, sandbox,
-  enterSandbox, exitSandbox, startGame, createPrivate, joinPrivate, setLook: setAvatarLook,
+  enterSandbox, exitSandbox, project(x, y, z) { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, startGame, createPrivate, joinPrivate, setLook: setAvatarLook,
 };
