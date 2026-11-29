@@ -28,8 +28,8 @@ async function killSomeone(page, ms = 45000) {
       if (id) { await sleep(60); await g(page, () => window.__game.aimAtNearest()); await page.mouse.click(640, 360); }
     }
     await sleep(450);
-    const c = await g(page, () => window.__game.store.get().coins);
-    if (c > c0) return { coins: c, gained: c - c0 };
+    const kills = await g(page, () => window.__game.snap.pl.find(p => p.id === window.__game.myId)?.k || 0);
+    if (kills > 0) { await sleep(200); const c = await g(page, () => window.__game.store.get().coins); return { coins: c, gained: c - c0 }; }
   }
   return null;
 }
@@ -131,25 +131,28 @@ async function killSomeone(page, ms = 45000) {
   const sameRoom = await A.waitForFunction((bid) => window.__game.snap?.pl.some(p => p.id === bid), ids[1], { timeout: 8000 }).then(() => true).catch(() => false);
   ok('2 clients online in the same room', sameRoom, ids.join(' + '));
   await waitPhase(A, 'round', 30000); await waitPhase(B, 'round', 30000); await sleep(1600);
-  // walk B over to A in small legal steps (server anti-teleport still applies), so A has a clear shot
-  for (let i = 0; i < 40; i++) {
-    const pa = await g(A, () => window.__game.local.p), pb = await g(B, () => window.__game.local.p);
-    const dx = pa.x + 5 - pb.x, dz = pa.z - pb.z, d = Math.hypot(dx, dz);
-    if (d < 1) break;
-    const s = Math.min(d, 4) / d; await B.evaluate(([x, z]) => window.__game.setPos(x, 0, z), [pb.x + dx * s, pb.z + dz * s]);
-    await sleep(120);
-  }
-  await sleep(500);
+  // walk B over to A in small legal steps (server anti-teleport still applies), trying spots around A until A has a clear shot
   const c0 = await g(A, () => window.__game.store.get().coins);
   await A.evaluate(() => { window.__game.input.locked = true; });
   let killed = false;
-  for (let i = 0; i < 12 && !killed; i++) {
-    const pb = await g(B, () => window.__game.local.p);
-    await A.evaluate(() => window.__game.aimAtNearest());
-    await A.mouse.click(640, 360);
-    await sleep(500);
-    killed = !(await g(B, () => window.__game.local.alive));
-    await B.evaluate(([x, z]) => window.__game.setPos(x, 0, z), [pb.x, pb.z]);
+  const offsets = [[5, 0], [-5, 0], [0, 5], [0, -5], [4, 4], [-4, -4]];
+  for (let o = 0; o < offsets.length * 2 && !killed; o++) {
+    const [ox, oz] = offsets[o % offsets.length];
+    for (let i = 0; i < 40; i++) {
+      const pa = await g(A, () => window.__game.local.p), pb = await g(B, () => window.__game.local.p);
+      const dx = pa.x + ox - pb.x, dz = pa.z + oz - pb.z, d = Math.hypot(dx, dz);
+      if (d < 0.5) break;
+      const s = Math.min(d, 4) / d; await B.evaluate(([x, z]) => window.__game.setPos(x, 0, z), [pb.x + dx * s, pb.z + dz * s]);
+      await sleep(110);
+    }
+    await sleep(400);
+    for (let i = 0; i < 3 && !killed; i++) {
+      const target = await A.evaluate(() => window.__game.aimAtNearest());
+      if (!target) break;
+      await A.mouse.click(640, 360);
+      await sleep(500);
+      killed = !(await g(B, () => window.__game.local.alive));
+    }
   }
   const c1 = await g(A, () => window.__game.store.get().coins);
   ok('multiplayer kill: server confirms, B dies, A gets coins', killed && c1 > c0, `B dead=${killed}, A coins ${c0} -> ${c1}`);

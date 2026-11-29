@@ -73,8 +73,8 @@ export class Avatar {
     const aim = -Math.PI / 2 - pitch;
     const k = kick * 0.35;  // recoil: arms flick up
     // right arm points along aim, slightly inward; left arm reaches across to support the gun
-    this.bones.armR.rotation.set(aim - k, -0.12, 0);
-    this.bones.armL.rotation.set(aim - k * 0.8 + 0.06, 0.62, 0);
+    this.bones.armR.rotation.set(aim - k, -0.04, 0);
+    this.bones.armL.rotation.set(aim - k * 0.8 + 0.1, 0.75, 0);
     this.bones.armL.position.z = 0.08;
     this.bones.head.rotation.x = -pitch * 0.5;
     this.bones.torso.rotation.y = 0; 

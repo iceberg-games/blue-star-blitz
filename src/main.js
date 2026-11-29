@@ -311,7 +311,7 @@ function updateCamera(dt) {
     camera.position.copy(eye).add(back).add(new THREE.Vector3(0, 1.5, 0)); camera.lookAt(eye.x, eye.y - 1.5, eye.z); return;
   }
   if (local.zoomed) { camera.position.copy(eye).addScaledVector(camForward(), 0.3); return; }
-  const off = new THREE.Vector3(1.05, 0.35, 4.2).applyQuaternion(camera.quaternion);
+  const off = new THREE.Vector3(1.45, 0.6, 4.6).applyQuaternion(camera.quaternion);
   const dist = off.length(), dir = off.clone().normalize();
   const t = rayWorld(MAPS[worldId], eye.toArray(), dir.toArray(), dist + 0.3);
   camera.position.copy(eye).addScaledVector(dir, Math.max(0.4, Math.min(dist, t - 0.3)));
@@ -354,6 +354,7 @@ function updateHud(dt) {
   else if (!$('pause').classList.contains('hidden')) { /* keep pause */ }
   else show(null);
   const inRound = s.phase === 'round';
+  for (const id of ['hud-timer', 'hud-map', 'hud-kills', 'mini-board', 'guns-bar', 'crosshair']) $(id).style.visibility = inRound ? '' : 'hidden';
   $('hud-timer').textContent = fmtTime(s.left);
   $('hud-map').textContent = MAPS[s.map]?.name || '';
   $('hud-kills').textContent = `${me?.k || 0} kills`;

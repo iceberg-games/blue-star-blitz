@@ -67,7 +67,7 @@ export class Sim {
       if (score > bestD) { bestD = score; best = [x, z]; }
     }
     pl.p = { x: best[0], y: 0, z: best[1] }; pl.v = { x: 0, y: 0, z: 0 };
-    pl.yaw = Math.atan2(-best[0], -best[1]); pl.pitch = 0; // face map center (yaw 0 looks toward -z)
+    pl.yaw = Math.atan2(best[0], best[1]); pl.pitch = 0; // face map center (yaw 0 looks toward -z)
     pl.alive = true; pl.seq++; pl.protectUntil = this.time + this.cfg.protect; pl.spin = 0;
     pl.brain?.reset();
     this.emit({ t: 'spawn', id: pl.id, p: [pl.p.x, pl.p.y, pl.p.z], seq: pl.seq });
