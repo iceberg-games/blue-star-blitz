@@ -56,8 +56,8 @@ const fx = new FX(scene, () => MAPS[worldId] || MAPS.frost_yard);
 const input = new Input(canvas, { mobile: MOBILE });
 // HEADSHOT swap hook: Colin's custom head (public/models/head-gore.glb) if it exists; otherwise the stylized cut.
 let goreHead = null;
-fetch(import.meta.env.BASE_URL + 'models/head-gore.glb', { method: 'HEAD' }).then(r => {
-  if (!r.ok || !/model|octet|gltf/.test(r.headers.get('content-type') || '')) return;
+fetch(import.meta.env.BASE_URL + 'models/models.json').then(r => r.ok ? r.json() : null).then(cfg => {
+  if (!cfg?.headGore) return;   // models.json lists which custom models exist (avoids a 404 probe)
   new GLTFLoader().load(import.meta.env.BASE_URL + 'models/head-gore.glb', (g) => { goreHead = g.scene; }, undefined, () => {});
 }).catch(() => {});
 
