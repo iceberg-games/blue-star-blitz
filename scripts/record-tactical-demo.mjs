@@ -29,53 +29,67 @@ await p.evaluate(() => { const sim = window.__game.host.sim; window.__game.input
   for (const fn of ['_hit', '_sever', '_kill']) { const o = sim[fn].bind(sim); sim[fn] = (k, v, ...a) => (v?.id === 'me' && !window.__allowMe ? undefined : o(k, v, ...a)); } });
 const setup = () => { const g = window.__game, sim = g.host.sim, me = sim.players.get('me'); window.__D = { g, sim, me, enemy: () => [...sim.players.values()].filter(p => p.team !== me.team && p.alive).sort((a, b) => Math.hypot(a.p.x - me.p.x, a.p.z - me.p.z) - Math.hypot(b.p.x - me.p.x, b.p.z - me.p.z))[0] }; };
 await p.evaluate(`(${setup})()`);
-// ---- first person walk + sprint through the trench ----
-await caption('First person · walking through the trenches');
-await run(75, (i) => { const g = window.__game; g.input.keys.add('KeyW'); g.local.yaw += Math.sin(i / 20) * 0.006; });
-await caption('Sprint (Shift / RUN): speed depends on what you carry');
-await run(60, () => { const g = window.__game; g.input.keys.add('KeyW'); g.input.keys.add('ShiftLeft'); });
-await p.evaluate(() => { const g = window.__game; g.input.keys.clear(); });
-// ---- shooting from the trench: muzzle flash, recoil, barrel smoke ----
-await caption('M4 carbine: muzzle flash, recoil, barrel smoke');
-await run(70, (i) => { const D = window.__D, e = D.enemy(), me = D.me; if (i === 0) { window.__T = e.id; } const t = D.sim.players.get(window.__T) || e; t.p.x = me.p.x + 3; t.p.z = me.p.z - 14; t.p.y = 0; t.protectUntil = 1e9; D.g.aimAtNearest(); D.g.input.firing = i < 40; D.g.input.firePressed = i < 40; });
+const tp = (x, y, z, yaw = 0) => p.evaluate(([x, y, z, yaw]) => { const D = window.__D, l = D.g.local; l.p = { x, y, z }; l.v = { x: 0, y: 0, z: 0 }; D.me.p = { x, y, z }; l.yaw = yaw; l.pitch = 0; window.__wpk = 0; }, [x, y, z, yaw]);
+await p.evaluate(() => {
+  window.__follow = (wp, run) => { const g = window.__game, l = g.local; let k = window.__wpk || 0; while (k < wp.length - 1 && Math.hypot(wp[k][0] - l.p.x, wp[k][1] - l.p.z) < 1.2) k++; window.__wpk = k; const [x, z] = wp[k]; const want = Math.atan2(-(x - l.p.x), -(z - l.p.z)); let d = want - l.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; l.yaw += d * 0.12; g.input.keys.add('KeyW'); if (run) g.input.keys.add('ShiftLeft'); else g.input.keys.delete('ShiftLeft'); };
+  // place an enemy (held in place each frame), facing yaw
+  window.__place = (id, x, y, z, yaw = Math.PI) => { const v = window.__D.sim.players.get(id); if (!v || !v.alive) return null; v.p.x = x; v.p.y = y; v.p.z = z; v.yaw = yaw; v.v = { x: 0, y: 0, z: 0 }; return v; };
+  window.__enemies = (n) => [...window.__D.sim.players.values()].filter(p => p.team !== window.__D.me.team && p.alive).slice(0, n).map(p => p.id);
+  window.__aimAt = (x, y, z) => { const l = window.__game.local, ex = l.p.x, ey = l.p.y + 2.3, ez = l.p.z; l.yaw = Math.atan2(-(x - ex), -(z - ez)); l.pitch = Math.atan2(y - ey, Math.hypot(x - ex, z - ez)); };
+});
+const H = 1.9, WP = [[-39, 24], [-36, 26.6], [-31, 26.6], [-28, 24], [-23, 24], [-20, 26.6], [-15, 26.6], [-12, 24], [-7, 24], [-4, 26.6]];
+// ---- first person walk + sprint along the zigzag front-line trench ----
+await tp(-43, 0, 24, -Math.PI / 2);
+await caption('First person · walking the front-line trench');
+await run(80, (i, n, wp) => window.__follow(wp, false), WP);
+await caption('Sprint (Shift / RUN): speed and gait depend on what you carry');
+await run(60, (i, n, wp) => window.__follow(wp, true), WP);
+await p.evaluate(() => window.__game.input.keys.clear());
+// ---- shooting over the parapet: muzzle flash, recoil, barrel smoke ----
+await tp(-41.5, 0, 24, 0);
+await caption('M4 over the parapet: flash, recoil, barrel smoke; hits land where you aim');
+await run(85, (i) => { if (i === 0) window.__T = window.__enemies(1); const [id] = window.__T; window.__place(id, -40.5, 1.9, 11); const v = window.__D.sim.players.get(id); if (v && v.alive) window.__aimAt(-40.5, 1.9 + 1.5 + (i > 25 ? -0.9 : 0), 11); const g = window.__game; g.input.firing = i < 50; g.input.firePressed = i < 50; });
 await p.evaluate(() => { window.__game.input.firing = false; });
-await run(30);
-// ---- knife: slices then sever ----
-await caption('Knife: every slice leaves a cut; enough slices sever the limb');
+await run(25);
+// ---- knife in no-man's-land: slices leave cuts, the arm comes off, then the kill ----
+await tp(0, H, 2, 0);
 await p.evaluate(() => window.__game.selectSlot(2));
-await run(80, (i) => {
-  const D = window.__D, me = D.me, t = D.sim.players.get(window.__T); if (!t) return;
-  t.p.x = me.p.x; t.p.z = me.p.z - 1.7; t.p.y = me.p.y; t.yaw = 0; t.protectUntil = 0; t.brain && (t.brain.frozen = true);
-  D.g.local.yaw = 0; D.g.local.pitch = -0.35;
-  if (i % 18 === 5 && i < 60) { me.lastMelee = -9; const eye = [me.p.x, me.p.y + 2.3, me.p.z], to = [t.p.x - 0.42, t.p.y + 1.45, t.p.z + 0.7]; D.sim.melee('me', eye, to.map((v, k) => v - eye[k])); D.g.vm.slash(); }
+await caption('Knife: every slice leaves a cut; 3 on an arm sever it');
+await run(95, (i) => {
+  const D = window.__D, me = D.me; if (i === 0) window.__K = window.__enemies(1);
+  const t = window.__place(window.__K[0], 0, 1.9, 0.3); window.__game.local.yaw = 0; window.__game.local.pitch = -0.2; if (!t) return; t.protectUntil = 0;
+  if (i % 12 === 4 && i < 90) { me.lastMelee = -9; const k = Math.floor(i / 12), arm = k < 3; const eye = [me.p.x, me.p.y + 2.3, me.p.z], to = arm ? [t.p.x + 0.45, t.p.y + 1.45, t.p.z + 0.75] : [t.p.x, t.p.y + 1.6, t.p.z + 0.75]; D.sim.melee('me', eye, to.map((v, k) => v - eye[k])); D.g.vm.slash(); }
 });
 // ---- third person: soldier gait, grenades on the hip, throw ----
+await tp(0, H, 6, 0);
 await p.evaluate(() => { window.__game.local.view = 'tp'; window.__game.selectSlot(3); });
-await caption('Third person: natural walk / run · frag grenades on the hip');
-await run(60, (i) => { const g = window.__game; g.input.keys.add('KeyW'); if (i > 30) g.input.keys.add('ShiftLeft'); g.local.yaw += 0.01; });
+await caption('Third person: natural walk, then run · frags on the left hip');
+await run(75, (i) => { const g = window.__game; g.input.keys.add('KeyW'); if (i > 35) g.input.keys.add('ShiftLeft'); g.local.yaw = Math.sin(i / 25) * 0.5; });
 await p.evaluate(() => window.__game.input.keys.clear());
-await caption('Throw a frag (G)');
-await run(110, (i) => { const D = window.__D, me = D.me; if (i === 2) { const e = D.enemy(); window.__N = e.id; D.g.local.yaw = Math.atan2(-(e.p.x - me.p.x), -(e.p.z - me.p.z)); D.g.local.pitch = 0.35; } const n = D.sim.players.get(window.__N); if (n && i < 80) { const fwd = [-Math.sin(D.g.local.yaw), -Math.cos(D.g.local.yaw)]; n.p.x = me.p.x + fwd[0] * 10; n.p.z = me.p.z + fwd[1] * 10; n.p.y = me.p.y; n.protectUntil = 0; } if (i === 6) D.g.throwNade(); });
+await caption('Throw a frag: bounces, then blows limbs off');
+await run(115, (i) => { const g = window.__game, l = g.local; if (i === 0) window.__N = window.__enemies(2); window.__N.forEach((id, k) => i < 90 && window.__place(id, l.p.x - 1 + k * 2, 1.9, l.p.z - 12, 0)); l.yaw = 0; l.pitch = 0.32; if (i === 8) g.throwNade(); });
 // ---- locational damage on me ----
 await p.evaluate(() => { window.__game.local.view = 'fp'; window.__game.selectSlot(0); });
-await caption('Shot in the arm: arm is useless, you can only carry ONE item');
-await run(75, (i) => { const D = window.__D; if (i === 10) { const e = D.enemy(); window.__allowMe = true; D.sim._hit(e, D.me, { id: 'rifle' }, [0.3, 0, 1], 'armL'); window.__allowMe = false; } D.g.local.yaw += 0.004; });
+await tp(-41.5, 0, 24, -Math.PI / 2);
+await caption('Shot in the arm: it is useless and you can only carry ONE item');
+await run(80, (i) => { const D = window.__D; if (i === 12) { const e = window.__enemies(1)[0]; window.__allowMe = true; D.sim._hit(D.sim.players.get(e), D.me, { id: 'rifle' }, [0.3, 0, 1], 'armL'); window.__allowMe = false; } D.g.local.yaw += Math.sin(i / 15) * 0.004; });
 // ---- headshot / dismemberment showcase in third person ----
+await tp(0, H, 8, 0);
 await p.evaluate(() => { window.__game.local.view = 'tp'; });
-await caption('Hit location decides it: head and torso kill, limbs fly off');
-await run(110, (i) => {
-  const D = window.__D, me = D.me;
-  if (i === 0) { window.__V = [...D.sim.players.values()].filter(p => p.team !== me.team && p.alive).slice(0, 3).map(p => p.id); }
-  window.__V.forEach((id, k) => { const v = D.sim.players.get(id); if (!v || !v.alive) return; v.p.x = me.p.x - 2.5 + k * 2.5; v.p.z = me.p.z - 6; v.p.y = me.p.y; v.yaw = 0; v.protectUntil = 0; });
-  D.g.local.yaw = 0; D.g.local.pitch = -0.1;
+await caption('Hit location decides: head and torso kill, limbs fly off and keep bleeding');
+await run(130, (i) => {
+  const D = window.__D, me = D.me, l = D.g.local;
+  if (i === 0) window.__V = window.__enemies(3);
+  window.__V.forEach((id, k) => { const v = window.__place(id, l.p.x - 2.6 + k * 2.6, 1.9, l.p.z - 6, Math.PI); if (v) v.protectUntil = 0; });
+  l.yaw = 0; l.pitch = -0.12;
   const hit = (k, z, w) => { const v = D.sim.players.get(window.__V[k]); if (v?.alive) D.sim._hit(me, v, { id: w }, [0, 0, -1], z); };
-  if (i === 10) hit(0, 'top', 'sniper');
-  if (i === 30) hit(1, 'armR', 'shotgun');
-  if (i === 45) hit(1, 'thighL', 'sniper');
-  if (i === 55) hit(1, 'body', 'rifle');
-  if (i === 70) hit(2, 'head', 'sniper');
+  if (i === 12) hit(0, 'top', 'sniper');
+  if (i === 32) hit(1, 'armR', 'shotgun');
+  if (i === 48) hit(1, 'thighL', 'sniper');
+  if (i === 62) hit(1, 'body', 'rifle');
+  if (i === 80) hit(2, 'head', 'sniper');
 });
-await run(40);
+await run(30);
 // ---- sandbox ----
 await caption('Sandbox: soldier dummies, shredder, crusher, grab & throw');
 await p.evaluate(() => { window.__game.host.close(); });

@@ -95,7 +95,7 @@ export function buildTrenchWorld(map, { shadows = true } = {}) {
       if ((i + j) % 2 === 0) posts.push([wx - di * 0.06, wz - dj * 0.06, rnd()]);
       const fx = cx(a) - di * 0.15, fz = cx(b) - dj * 0.15;   // sandbags sit on the plateau rim
       for (let s = -1; s <= 1; s += 2) bags.push([fx + (dj ? s * 0.33 : 0), H + 0.12, fz + (di ? s * 0.33 : 0), di ? Math.PI / 2 : 0, rnd()]);
-      if (rnd() < 0.6) bags.push([fx + di * 0.1 + (dj ? (rnd() - 0.5) * 0.4 : 0), H + 0.33, fz + dj * 0.1 + (di ? (rnd() - 0.5) * 0.4 : 0), di ? Math.PI / 2 : 0, rnd()]);
+      if (rnd() < 0.3) bags.push([fx + di * 0.25 + (dj ? (rnd() - 0.5) * 0.4 : 0), H + 0.3, fz + dj * 0.1 + (di ? (rnd() - 0.5) * 0.4 : 0), di ? Math.PI / 2 : 0, rnd()]);
     }
   }
   const postGeo = new THREE.CylinderGeometry(0.06, 0.07, H + 0.2, 6).translate(0, (H + 0.2) / 2 - 0.05, 0);

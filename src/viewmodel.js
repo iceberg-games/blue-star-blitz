@@ -7,8 +7,8 @@ import { Soldier } from './soldier.js';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const BASE = {
-  pistol: [0.24, -0.3, -0.62], rifle: [0.24, -0.4, -0.6], smg: [0.24, -0.38, -0.6], shotgun: [0.25, -0.4, -0.55], sniper: [0.25, -0.42, -0.5], minigun: [0.3, -0.5, -0.45],
-  knife: [0.33, -0.36, -0.58], grenade: [0.32, -0.34, -0.6], grab: [0.3, -0.36, -0.6],
+  pistol: [0.19, -0.22, -0.5], rifle: [0.2, -0.27, -0.5], smg: [0.2, -0.26, -0.5], shotgun: [0.19, -0.26, -0.34], sniper: [0.19, -0.27, -0.3], minigun: [0.24, -0.38, -0.4],
+  knife: [0.24, -0.22, -0.5], grenade: [0.24, -0.2, -0.5], grab: [0.24, -0.18, -0.5],
 };
 export class Viewmodel {
   constructor(camera) {
@@ -38,6 +38,7 @@ export class Viewmodel {
     this.itemKey = key; this.kind = kind;
     this.item = kind === 'gun' ? buildGun(id) : buildTool(key);
     this.item.traverse(o => { if (o.isMesh) { o.castShadow = false; o.renderOrder = 2; } });
+    if (kind === 'gun') this.item.scale.multiplyScalar(0.82);   // viewmodel scale (reads better at FOV 70)
     this.group.add(this.item); this.drop = 1;    // raise into view
   }
   slash() { this.swing = 1; }
@@ -78,7 +79,7 @@ export class Viewmodel {
     for (const n of ['L', 'R']) {
       const a = this.arms[n], h = hands[n];
       a.g.visible = a.glove.visible = !!h; if (!h) continue;
-      const elbow = new THREE.Vector3(n === 'R' ? 0.46 : -0.42, -0.95, n === 'R' ? 0.0 : -0.15).add(new THREE.Vector3(this.sway.x, this.sway.y, 0));
+      const elbow = new THREE.Vector3(n === 'R' ? 0.4 : -0.38, -0.85, n === 'R' ? 0.05 : -0.1).add(new THREE.Vector3(this.sway.x, this.sway.y, 0));
       if (!twoHanded && n === 'L') elbow.set(-0.5, -1.1, -0.2);
       const dir = h.clone().sub(elbow), len = dir.length(); dir.normalize();
       a.g.position.copy(elbow).addScaledVector(dir, len / 2 - 0.05); a.g.quaternion.setFromUnitVectors(Y, dir);

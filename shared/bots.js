@@ -104,6 +104,12 @@ export class BotBrain {
     if (this.mode === 'fight' && this.target) {
       const d = Math.hypot(this.target.p.x - me.p.x, this.target.p.z - me.p.z);
       const ideal = w.id === 'sniper' ? 28 : w.id === 'shotgun' ? 7 : w.id === 'pistol' ? 14 : 12;
+      // tactical extras: lob a frag at mid range (trench war), knife at arm's length
+      if (sim.cfg.mode === 'war' && d > 9 && d < 44 && (me.nades ?? 2) > 0 && Math.random() < 0.03) {
+        const h = Math.sqrt(d * 10) * rand(0.92, 1.05), o = [me.p.x, me.p.y + 2.1, me.p.z], t = this.target.p, ux = (t.x - o[0]) / d, uz = (t.z - o[2]) / d;
+        sim.grenade(me.id, o, [ux * h, h, uz * h]);          // ~45 degree lob (g = 20)
+      }
+      if (d < 2.2) { const o = this.eye(me), c = this.chest(this.target); sim.melee(me.id, o, [c[0] - o[0], c[1] - o[1], c[2] - o[2]]); }
       if (d > Math.min(w.range * 0.85, ideal + 8)) this.goTo(this.target.p.x, this.target.p.z);
       else if (d < ideal - 6) { const away = [me.p.x - (this.target.p.x - me.p.x) * 0.5, me.p.z - (this.target.p.z - me.p.z) * 0.5]; this.goTo(...away); }
       else this.path = null;

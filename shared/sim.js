@@ -230,7 +230,7 @@ export class Sim {
     if ((pl.nades ?? 2) <= 0 || this.time - (pl.lastNade || -9) < 1) return false;
     if (![...o, ...v].every(Number.isFinite)) return false;
     pl.nades = (pl.nades ?? 2) - 1; pl.lastNade = this.time;
-    const sp = Math.hypot(...v), k = sp > 22 ? 22 / sp : 1;
+    const sp = Math.hypot(...v), k = sp > 30 ? 30 / sp : 1;
     this.nades.push({ id: 'n' + (_uid++), by: id, p: { x: o[0], y: o[1], z: o[2] }, v: { x: v[0] * k, y: v[1] * k, z: v[2] * k }, fuse: this.time + 2.6 });
     this.emit({ t: 'throw', id });
     return true;
