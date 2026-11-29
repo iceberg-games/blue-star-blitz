@@ -10,7 +10,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--navy);
 .logo-star { font-size: 64px; color: var(--gold); line-height: 1; transform: rotate(-10deg); }
 .logo-top { font-size: 18px; letter-spacing: 6px; font-weight: 800; color: #9cc4ff; }
 .logo-main { font-size: 58px; font-weight: 900; letter-spacing: 2px; line-height: 0.9; font-style: italic; }
-.big { font: 900 22px inherit; font-family: inherit; padding: 14px 18px; border-radius: 16px; border: 0; cursor: pointer; background: #fff; color: var(--navy); box-shadow: 0 5px 0 rgba(0,0,0,.3); transition: transform .08s; width: 100%; }
+.big { font-weight: 900; font-size: 22px; font-family: inherit; padding: 14px 18px; border-radius: 16px; border: 0; cursor: pointer; background: #fff; color: var(--navy); box-shadow: 0 5px 0 rgba(0,0,0,.3); transition: transform .08s; width: 100%; }
 .big:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.3); }
 .big.play { background: linear-gradient(#ffe066, #ffbf1f); font-size: 30px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -39,7 +39,7 @@ label.check { justify-content: flex-start; }
 .gun-card img { width: 100%; aspect-ratio: 16/10; object-fit: contain; background: linear-gradient(#cfe0ff, #f4f8ff); border-radius: 10px; }
 .gun-card .gname { font-weight: 900; color: var(--navy); }
 .gun-card .gblurb { font-size: 12px; color: #556; min-height: 30px; }
-.gun-card button { font: 800 15px inherit; font-family: inherit; border: 0; border-radius: 10px; padding: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.gun-card button { font-weight: 800; font-size: 15px; font-family: inherit; border: 0; border-radius: 10px; padding: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .gun-card button.buy { background: linear-gradient(#ffe066, #ffbf1f); }
 .gun-card button.buy:disabled { background: #d5d9e3; color: #889; cursor: default; }
 .gun-card button.equip { background: var(--blue); color: #fff; }
