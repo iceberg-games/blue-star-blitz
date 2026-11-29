@@ -74,3 +74,6 @@ Leave-off point, updated as work lands. Started 4:06 AM Phoenix, 2026-11-29.
   speed to cut foot sliding, arm swing scales with speed, limp hip-drop on a hurt leg). Leaving a match clears its gore.
   Bots lob frags at 9-44 units in war mode and knife at arm's length. Demo take 1: tactical-demo-take1.mp4.
 - Preview: http://localhost:5301 (vite preview of dist built from feature/tactical). War mode = "SOLDIERS VS EVIL" button.
+- 5:40 AM: box was replaced mid-run (node_modules, dist, /tmp, servers gone) -> npm install, playwright chromium
+  reinstalled, rebuilt, preview 5301 + server 8850 restarted. Tests: smoke-tactical 20/20, smoke-sandbox 8/8 (before the
+  reset); smoke-launch + smoke.mjs re-running. Demo: /workspace/r6shooter-media/tactical-demo.mp4 (36 s).
