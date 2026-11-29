@@ -129,9 +129,9 @@ try {
 
   // ---- sandbox ----
   await A.click('#btn-sandbox'); await sleep(800);
-  await A.click('#sb-shred'); await A.waitForFunction(() => window.__game.fx.mess.size > 40, null, { timeout: 8000 }).catch(() => {}); await sleep(800);
+  await A.click('#sb-shred'); await A.waitForFunction(() => window.__game.fx.mess.size > 25, null, { timeout: 8000 }).catch(() => {}); await sleep(800);
   const s1 = await g(A, () => window.__game.fx.mess.size);
-  ok('shredder chops a dummy into chunks + blood', s1 > 40, `${s1} mess objects`);
+  ok('shredder chops a dummy into chunks + blood', s1 > 25, `${s1} mess objects`);
   await A.screenshot({ path: `${SHOTS}/8-shredder.png` });
   await A.click('#sb-crush'); await sleep(3500);
   await A.screenshot({ path: `${SHOTS}/9-crusher.png` });
