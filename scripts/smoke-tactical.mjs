@@ -63,13 +63,15 @@ ok('torso hit is lethal', dead.length === 1 && dead[0] === 'body', JSON.stringif
 // knife on a bot: 3 slices on an arm severs it, 4 on the torso kills
 await until(p, () => window.__game.local.alive && window.__game.host.sim.players.get('me').alive, 90000);
 const knife = await G(async () => {
-  const sim = window.__game.host.sim, me = sim.players.get('me'), bot = [...sim.players.values()].find(p => p.team !== me.team && p.alive);
+  const g = window.__game, sim = g.host.sim, me = sim.players.get('me'), bot = [...sim.players.values()].find(p => p.team !== me.team && p.alive);
   bot.protectUntil = 0; const sleep = (ms) => new Promise(r => setTimeout(r, ms)); const out = [];
-  const hold = () => { bot.p.x = me.p.x; bot.p.z = me.p.z - 1.6; bot.p.y = me.p.y; bot.yaw = 0; };
-  for (let i = 0; i < 3; i++) { hold(); sim.lastMelee = 0; me.lastMelee = -9; const eye = [me.p.x, me.p.y + 2.3, me.p.z], to = [bot.p.x + 0.42, bot.p.y + 1.5, bot.p.z + 0.7]; sim.melee('me', eye, to.map((v, k) => v - eye[k])); await sleep(60); }
+  // stage in no-man's-land (open ground on top of the plateau, y = 1.9)
+  const put = () => { me.p = { x: 0, y: 1.9, z: 2 }; g.local.p = { x: 0, y: 1.9, z: 2 }; bot.p.x = 0; bot.p.y = 1.9; bot.p.z = 0.3; bot.yaw = Math.PI; };
+  const cut = (dx, y) => { put(); me.lastMelee = -9; const eye = [me.p.x, me.p.y + 2.3, me.p.z], to = [bot.p.x + dx, bot.p.y + y, bot.p.z + 0.75]; return sim.melee('me', eye, to.map((v, k) => v - eye[k])); };
+  for (let i = 0; i < 3; i++) { cut(0.45, 1.45); await sleep(60); }
   out.push(window.__ev.filter(e => e.t === 'slice' && e.v === bot.id).map(e => e.part + e.n).join());
   out.push(window.__ev.some(e => e.t === 'sever' && e.v === bot.id));
-  for (let i = 0; i < 4; i++) { hold(); me.lastMelee = -9; const eye = [me.p.x, me.p.y + 2.3, me.p.z], to = [bot.p.x, bot.p.y + 1.6, bot.p.z]; sim.melee('me', eye, to.map((v, k) => v - eye[k])); await sleep(60); }
+  for (let i = 0; i < 4; i++) { cut(0, 1.6); await sleep(60); }
   out.push(window.__ev.some(e => e.t === 'kill' && e.v === bot.id && e.w === 'knife'));
   await sleep(300);
   return out;

@@ -44,7 +44,7 @@ for (const touch of [false, true]) {
   ok(`${tag} throw into shredder chops it`, after.n === r1.n0 - 1 && after.mess > 20, JSON.stringify(after));
   await p.screenshot({ path: `/workspace/r6shooter-media/launch-shots/10-grab-shred${touch ? '-touch' : ''}.png` });
   const r2 = await drag(0, [5, 0, -2]);
-  await sleep(3000);
+  for (let t = 0; t < 120; t++) { await sleep(100); if (await p.evaluate((n0) => window.__game.sandbox.dummies.length === n0 - 1, r2.n0)) break; }
   const after2 = await p.evaluate(() => ({ n: window.__game.sandbox.dummies.length, busy: window.__game.sandbox.busy.crush }));
   ok(`${tag} throw onto crusher crushes it`, r2.held && after2.n === r2.n0 - 1, JSON.stringify(after2));
   await p.screenshot({ path: `/workspace/r6shooter-media/launch-shots/11-grab-crush${touch ? '-touch' : ''}.png` });
