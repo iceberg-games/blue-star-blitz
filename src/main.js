@@ -129,7 +129,7 @@ const coinMeshes = new Map();
 const nadeMeshes = new Map();
 const local = { p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, push: { x: 0, z: 0 }, yaw: 0, pitch: 0, seq: -1, alive: false, grounded: true,
   weapon: 'pistol', lastShot: -9, spin: 0, kick: 0, recoil: 0, zoomed: false, now: 0, deathUntil: 0,
-  view: params.get('view') === 'tp' ? 'tp' : 'fp', held: 'gun', slot: 0, guns: [], wounds: {}, nades: 2, sprint: false, speedNow: 0, lastMelee: -9, lastNade: -9, eyeH: PLAYER.eye, crouch: false, crouchK: 0, airTop: null };
+  view: params.get('view') === 'tp' ? 'tp' : 'fp', held: 'gun', slot: 0, guns: [], wounds: {}, nades: 2, sprint: false, speedNow: 0, lastMelee: -9, lastNade: -9, eyeH: PLAYER.eye, crouch: false, crouchK: 0, airTop: null, med: 0, crutch: 0, crutchN: 0, crawl: false, healK: null, crawlK: 0 };
 
 function nameTag(name, color = '#fff') {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
@@ -151,6 +151,7 @@ function ensureAvatar(pl) {
   // carried weapons -> gait weight; wounds -> dangling arm / limp; grenades left on the hip
   const carried = [pl.w, pl.sc].filter(Boolean); a.av.carry = 1 + carried.reduce((t, id) => t + (WEAPONS[id]?.weight || 0), 0);
   const wd = pl.wd || {}; for (const l of ['armL', 'armR', 'legL', 'legR']) a.av.disabled[l] = !!wd[l];
+  a.av.setAids({ crutch: pl.cn || 0, side: wd.legL ? 'L' : 'R', crawl: !!pl.cw });
   a.av.grenades?.forEach((g, i) => { g.visible = i < (pl.gn ?? 2) && !(pl.h === 'nade' && i === (pl.gn ?? 2) - 1); });
   const lk = pl.lk ? JSON.stringify(pl.lk) : null;
   if (lk && lk !== a.lk) { a.lk = lk; if (a.lkSet) a.av.setLook(pl.lk); }
@@ -165,7 +166,7 @@ function ensureAvatar(pl) {
   return a;
 }
 function dropAvatar(id) { const a = avatars.get(id); if (a) { scene.remove(a.av.root); a.av.dispose(); avatars.delete(id); } }
-function clearGame() { for (const m of nadeMeshes.values()) scene.remove(m); nadeMeshes.clear(); for (const id of [...avatars.keys()]) dropAvatar(id); for (const m of coinMeshes.values()) scene.remove(m); coinMeshes.clear(); }
+function clearGame() { for (const m of itemMeshes.values()) scene.remove(m); itemMeshes.clear(); for (const m of nadeMeshes.values()) scene.remove(m); nadeMeshes.clear(); for (const id of [...avatars.keys()]) dropAvatar(id); for (const m of coinMeshes.values()) scene.remove(m); coinMeshes.clear(); }
 
 // ---------- server connection (one per app; rooms come and go on it) ----------
 let conn = null, connP = null, searching = null;
@@ -325,6 +326,10 @@ function handleEvent(e) {
   } else if (e.t === 'coins' && e.id === me) {
     if (!host.online) store.addCoins(e.n);      // online: the server's signed wallet update brings the coins
     refreshCoins(); coinPopup(e.n); sfx.playCoin();
+  } else if (e.t === 'item' && e.id === me) {
+    sfx.playCoin(); toast(e.kind === 'med' ? `Med kit picked up (${MOBILE ? 'tap the 🩹 slot' : 'press H'} to heal)` : 'Crutches: you can walk upright again', 2200);
+  } else if (e.t === 'heal' && e.id === me) { sfx.playClick();
+  } else if (e.t === 'healed' && e.id === me) { toast('Patched up: bleeding stopped', 1800); flashPain(0);
   } else if (e.t === 'pickup') {
     const m = coinMeshes.get(e.cid); if (m) { if (e.id) fx.coinSparkle(m.position); scene.remove(m); coinMeshes.delete(e.cid); }
   } else if (e.t === 'phase' && e.phase === 'round') {
@@ -349,6 +354,7 @@ function applySnap(s, isNet) {
       }
       if (!pl.a) local.alive = false;
       local.wounds = pl.wd ? { ...pl.wd } : {}; local.nades = pl.gn ?? 2; local.bleeding = !!pl.bl;
+      local.med = pl.mk || 0; local.crutch = pl.cu || 0; local.crutchN = pl.a ? pl.cn || 0 : 0; local.crawl = !!(pl.a && pl.cw); local.healK = pl.a && pl.hl != null ? pl.hl : null;
       continue;
     }
     if (!pl.a) { const a = avatars.get(pl.id); if (a) dropAvatar(pl.id); continue; }
@@ -373,6 +379,35 @@ function applySnap(s, isNet) {
     if (!coinMeshes.has(cid)) { const m = buildCoin(1); m.position.set(x, y, z); m.userData.baseY = y; scene.add(m); coinMeshes.set(cid, m); }
   }
   for (const [cid, m] of coinMeshes) if (!cids.has(cid)) { scene.remove(m); coinMeshes.delete(cid); }
+  // med kit + crutch pickups
+  const iids = new Set();
+  for (const [iid, kind, x, z] of s.it || []) {
+    iids.add(iid);
+    if (!itemMeshes.has(iid)) { const m = kind === 0 ? buildMedKit() : buildCrutchPickup(); const y = fx.floorY(x, 3.4, z); m.position.set(x, y, z); m.userData.baseY = y; m.userData.kind = kind; scene.add(m); itemMeshes.set(iid, m); }
+  }
+  for (const [iid, m] of itemMeshes) if (!iids.has(iid)) { scene.remove(m); itemMeshes.delete(iid); }
+}
+const itemMeshes = new Map();
+let _medTex = null;
+function buildMedKit() {
+  if (!_medTex) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#f2f2f0'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#d61f1f'; g.fillRect(25, 10, 14, 44); g.fillRect(10, 25, 44, 14); _medTex = new THREE.CanvasTexture(c); }
+  const grp = new THREE.Group(), m = new THREE.MeshStandardMaterial({ map: _medTex, roughness: 0.5 });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.36, 0.44), m); box.position.y = 0.3; box.castShadow = true; grp.add(box);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 6, 12, Math.PI), new THREE.MeshStandardMaterial({ color: '#333' })); handle.position.y = 0.48; grp.add(handle);
+  const glow = new THREE.PointLight('#ff6060', 0.6, 3); glow.position.y = 0.8; grp.add(glow);
+  grp.name = 'medkit'; return grp;
+}
+function buildCrutchPickup() {
+  const grp = new THREE.Group(), alu = new THREE.MeshStandardMaterial({ color: '#c3cad0', metalness: 0.7, roughness: 0.35 }), rub = new THREE.MeshStandardMaterial({ color: '#222', roughness: 0.9 });
+  for (const s of [-1, 1]) {
+    const c = new THREE.Group(); c.position.set(s * 0.18, 0.12, 0); c.rotation.set(0, s * 0.25, Math.PI / 2); grp.add(c);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.5, 6), alu); c.add(shaft);
+    const pad = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.2, 4, 8), rub); pad.position.y = 0.78; pad.rotation.x = Math.PI / 2; c.add(pad);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.18, 6), rub); grip.position.y = 0.3; grip.rotation.x = Math.PI / 2; c.add(grip);
+  }
+  grp.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const glow = new THREE.PointLight('#9fd0ff', 0.5, 3); glow.position.y = 0.7; grp.add(glow);
+  grp.name = 'crutches'; return grp;
 }
 
 function sampleRemote(a, delay) {
@@ -390,9 +425,9 @@ function sampleRemote(a, delay) {
 // ---------- local player ----------
 function ownedList() { return WEAPON_IDS.filter(id => store.owns(id)); }
 // ---- hotbar (Roblox-style): hand items = up to 2 guns (two hands; one if an arm is hit), then knife, frag grenade, grab tool ----
-const SLOT_ICON = { knife: '🔪', nade: '💣', grab: '✋', scalpel: '🩺' };
+const SLOT_ICON = { knife: '🔪', nade: '💣', grab: '✋', scalpel: '🩺', med: '🩹' };
 function capacity() { return local.wounds.armL || local.wounds.armR ? 1 : 2; }
-function hotbar() { return [...local.guns.map(id => ({ k: 'gun', id })), { k: 'knife' }, { k: 'nade' }, { k: 'grab' }, ...(sandboxOn && SURGERY_ON ? [{ k: 'scalpel' }] : [])]; }
+function hotbar() { return [...local.guns.map(id => ({ k: 'gun', id })), { k: 'knife' }, { k: 'nade' }, { k: 'grab' }, ...(local.med > 0 ? [{ k: 'med' }] : []), ...(sandboxOn && SURGERY_ON ? [{ k: 'scalpel' }] : [])]; }
 function resetLoadout() {
   const eq = store.owns(store.get().equipped) ? store.get().equipped : 'pistol';
   local.guns = eq === 'pistol' ? ['rifle', 'pistol'] : [eq, eq === 'rifle' ? 'pistol' : 'rifle'];
@@ -404,13 +439,13 @@ function carryWeight() { return local.guns.reduce((t, id) => t + (WEAPONS[id]?.w
 function renderGunsBar() {
   const bar = hotbar();
   $('guns-bar').innerHTML = bar.map((it, i) => {
-    const on = i === local.slot, name = it.k === 'gun' ? WEAPONS[it.id].name : it.k === 'knife' ? 'Knife' : it.k === 'nade' ? `Frag ×${local.nades}` : it.k === 'scalpel' ? 'Scalpel' : 'Grab';
+    const on = i === local.slot, name = it.k === 'gun' ? WEAPONS[it.id].name : it.k === 'knife' ? 'Knife' : it.k === 'nade' ? `Frag ×${local.nades}` : it.k === 'scalpel' ? 'Scalpel' : it.k === 'med' ? `Med Kit ×${local.med}` : 'Grab';
     const dis = it.k === 'nade' && local.nades <= 0;
     return `<div class="slot ${on ? 'on' : ''} ${dis ? 'dis' : ''}" data-i="${i}"><b>${i + 1}</b><span class="ic">${it.k === 'gun' ? gunIcon(it.id) : SLOT_ICON[it.k]}</span><span class="nm">${esc(name)}</span></div>`;
   }).join('');
   local.barKey = barKey();
 }
-function barKey() { return local.slot + '|' + local.guns.join() + '|' + local.nades; }
+function barKey() { return local.slot + '|' + local.guns.join() + '|' + local.nades + '|' + local.med; }
 function gunIcon(id) { return thumbs[id] ? `<img src="${thumbs[id]}" alt="">` : '🔫'; }
 function selectSlot(i, quiet = false) {
   const bar = hotbar(), it = bar[i]; if (!it) return;
@@ -419,6 +454,16 @@ function selectSlot(i, quiet = false) {
   if (it.k === 'gun') { if (it.id !== local.weapon) { local.weapon = it.id; local.spin = 0; local.lastShot = local.now - 0.2; } }
   if (!quiet) sfx.playClick();
   renderGunsBar();
+}
+/** Use a med kit (hotbar slot or H): the server times the heal; progress shows in the HUD. */
+function useMed() {
+  if (!local.alive || snap?.phase !== 'round') return false;
+  if (local.healK != null) return false;
+  if (!(local.med > 0)) { toast('No med kit: find one (red cross boxes)', 1400); return false; }
+  const hurt = local.bleeding || Object.values(local.wounds).some(v => v === 1);
+  if (!hurt) { toast(Object.values(local.wounds).length ? 'Severed limbs can\'t be healed' : 'You are not hurt', 1400); return false; }
+  const okH = host.heal?.(); if (okH) { local.healK = 0; toast('Healing… hold still', 1200); }
+  return okH;
 }
 function switchWeapon(id) { const i = local.guns.indexOf(id); if (i >= 0) selectSlot(i); }
 $('guns-bar').addEventListener('pointerdown', (e) => { const el = e.target.closest('.slot'); if (!el || mode !== 'game') return; e.preventDefault(); e.stopPropagation(); selectSlot(Number(el.dataset.i)); });
@@ -549,25 +594,29 @@ function updateLocal(dt) {
   if (input.nade) { input.nade = false; throwNade(); }
   // movement: walk, or sprint (Shift / RUN). Run speed and gait depend on how many / how heavy the carried guns are; leg wounds limp.
   const m = input.readMove();
-  local.crouch = input.crouching && local.grounded || (local.crouch && input.crouching);
+  local.crouch = !local.crawl && (input.crouching && local.grounded || (local.crouch && input.crouching));
+  local.crawlK += ((local.crawl ? 1 : 0) - local.crawlK) * Math.min(1, dt * 6);
   local.crouchK += ((local.crouch ? 1 : 0) - local.crouchK) * Math.min(1, dt * 12);
-  local.eyeH = PLAYER.eye + (PLAYER.crouchEye - PLAYER.eye) * local.crouchK;
-  local.sprint = !local.crouch && input.sprinting && m.y > 0.3 && !local.zoomed && !(local.held === 'gun' && input.firing);
-  const legs = (local.wounds.legL === 2 ? 0.35 : local.wounds.legL ? 0.6 : 1) * (local.wounds.legR === 2 ? 0.35 : local.wounds.legR ? 0.6 : 1);
+  local.eyeH = PLAYER.eye + (PLAYER.crouchEye - PLAYER.eye) * local.crouchK; local.eyeH += (PLAYER.crawlEye - local.eyeH) * local.crawlK;
+  const healing = local.healK != null, busyHands = healing || local.crutchN === 2;
+  local.sprint = !local.crouch && !local.crawl && !local.crutchN && !healing && input.sprinting && m.y > 0.3 && !local.zoomed && !(local.held === 'gun' && input.firing);
+  const legs = (local.crawl ? 0.28 : local.crutchN === 1 ? (local.wounds.legL === 2 || local.wounds.legR === 2 ? 0.5 : 0.62) : local.crutchN === 2 ? 0.42 : (local.wounds.legL ? 0.6 : 1) * (local.wounds.legR ? 0.6 : 1)) * (healing ? 0.35 : 1);
   const heavy = Math.max(0.6, 1 - 0.22 * carryWeight());
   const base = local.sprint ? Math.max(WALK * 1.08, RUN_MAX * heavy) : WALK * (1 - 0.08 * Math.max(0, carryWeight() - 1));
   const sp = base * (local.held === 'gun' ? (w.moveMul || 1) : 1) * (local.zoomed ? 0.6 : 1) * legs * (local.crouch ? 0.45 : 1);
   const fx_ = -Math.sin(local.yaw), fz = -Math.cos(local.yaw), rx = Math.cos(local.yaw), rz = -Math.sin(local.yaw);
   local.v.x = (fx_ * m.y + rx * m.x) * sp + local.push.x; local.v.z = (fz * m.y + rz * m.x) * sp + local.push.z;
   local.push.x *= Math.max(0, 1 - dt * 6); local.push.z *= Math.max(0, 1 - dt * 6);
-  if (input.wantsJump() && local.grounded) local.v.y = PLAYER.jump;
+  if (input.wantsJump() && local.grounded && !local.crawl && !local.crutchN) local.v.y = PLAYER.jump;
   local.grounded = moveBody(MAPS[worldId], local.p, local.v, dt);
   // fall damage: track the highest point while airborne, report the drop on landing (server decides the injury)
   if (!local.grounded) local.airTop = Math.max(local.airTop ?? local.p.y, local.p.y);
   else if (local.airTop != null) { const h = local.airTop - local.p.y; local.airTop = null; if (h > 4.5) { host.fall?.(h); sfx.playHit(); flashPain(Math.min(1, h / 9)); } }
   local.moving = Math.hypot(m.x, m.y); local.speedNow = local.moving * sp;
   host.sendState({ p: [local.p.x, local.p.y, local.p.z], yaw: local.yaw, pitch: local.pitch, w: local.weapon, seq: local.seq, h: local.held, sec: otherGun(), cr: local.crouch ? 1 : 0 });
-  if (local.held === 'gun') { if (!local.sprint) tryShoot(dt); else { input.takeFirePressed(); if (local.spin) { local.spin = 0; sfx.minigunMotor(0); } } }
+  if (local.held === 'med') { if (input.takeFirePressed()) useMed(); if (local.med <= 0 && !healing) selectSlot(0, true); }
+  else if (busyHands) { input.takeFirePressed(); if (local.spin) { local.spin = 0; sfx.minigunMotor(0); } }
+  else if (local.held === 'gun') { if (!local.sprint) tryShoot(dt); else { input.takeFirePressed(); if (local.spin) { local.spin = 0; sfx.minigunMotor(0); } } }
   else {
     if (local.spin) { local.spin = 0; sfx.minigunMotor(0); }
     if (input.takeFirePressed() || (local.held === 'knife' && input.firing)) { if (local.held === 'knife') knifeAction(); else if (local.held === 'nade') throwNade(); else if (local.held === 'grab') grabAction(); }
@@ -606,7 +655,7 @@ function updateAvatars(dt) {
   // me
   const meSnap = snap?.pl.find(p => p.id === host.myId);
   if (meSnap && local.alive) {
-    const a = ensureAvatar({ ...meSnap, w: local.weapon, h: local.held === 'gun' ? undefined : local.held === 'scalpel' ? 'knife' : local.held, sc: otherGun(), gn: local.nades, wd: local.wounds });
+    const a = ensureAvatar({ ...meSnap, w: local.weapon, h: local.held === 'gun' ? undefined : local.held === 'scalpel' ? 'knife' : local.held === 'med' ? 'grab' : local.held, sc: otherGun(), gn: local.nades, wd: local.wounds, cn: local.crutchN, cw: local.crawl ? 1 : 0 });
     a.av.root.position.set(local.p.x, local.p.y, local.p.z); a.av.root.rotation.y = local.yaw + Math.PI;
     a.av.root.visible = !local.zoomed && local.view !== 'fp';
     a.av.pose(dt, { speed: gait(local.speedNow || 0), pitch: local.pitch, air: !local.grounded, kick: local.kick, crouch: local.crouchK });
@@ -637,9 +686,9 @@ function updateAvatars(dt) {
   if (local.alive && local.bleeding && fx.gore) { local.dripT = (local.dripT || 0) - dt; if (local.dripT <= 0) { local.dripT = 0.3; fx.drip(local.p.x + (Math.random() - 0.5) * 0.4, fx.floorY(local.p.x, local.p.y + 1, local.p.z), local.p.z + (Math.random() - 0.5) * 0.4, 0.06 + Math.random() * 0.12); } }
   // first-person hands + item
   const inRound = mode === 'game' && snap?.phase === 'round';
-  vm.setItem(local.held === 'scalpel' ? 'knife' : local.held, local.weapon);
+  vm.setItem(local.held === 'scalpel' ? 'knife' : local.held === 'med' ? 'grab' : local.held, local.weapon);
   vm.update(dt, { kick: local.kick, moving: Math.min(1, (local.speedNow || 0) / WALK), sprint: local.sprint ? 1 : 0, look: local.lastLook || { dx: 0, dy: 0 }, disabled: { armL: !!local.wounds.armL, armR: !!local.wounds.armR },
-    visible: inRound && local.alive && local.view === 'fp' && !local.zoomed });
+    visible: inRound && local.alive && local.view === 'fp' && !local.zoomed && local.healK == null && local.crutchN !== 2 });
   if (vm.item?.userData.spinner) vm.item.userData.spinner.rotation.z += dt * 40 * (local.spin / (WEAPONS[local.weapon].spinUp || 1));
 }
 function knifeSwing(a, dt) {
@@ -661,7 +710,8 @@ function updateHud(dt) {
   for (const id of ['hud-timer', 'hud-map', 'hud-kills', 'mini-board', 'guns-bar', 'crosshair', 'hud-limbs']) $(id).style.visibility = inRound ? '' : 'hidden';
   for (const id of ['hud-timer', 'hud-kills', 'mini-board']) if (sandboxOn) $(id).style.visibility = 'hidden';
   const W = local.wounds, lab = (l, n) => W[l] ? `<span class="${W[l] === 2 ? 'gone' : 'hurt'}">${n} ${W[l] === 2 ? 'LOST' : 'HIT'}</span>` : '';
-  $('hud-limbs').innerHTML = local.alive ? [lab('armL', 'L arm'), lab('armR', 'R arm'), lab('legL', 'L leg'), lab('legR', 'R leg'), local.bleeding ? '<span class="gone">🩸 BLEEDING OUT</span>' : '', local.sprint ? '<span class="run">RUNNING</span>' : ''].join('') : '';
+  $('hud-limbs').innerHTML = local.alive ? [lab('armL', 'L arm'), lab('armR', 'R arm'), lab('legL', 'L leg'), lab('legR', 'R leg'), local.bleeding ? '<span class="gone">🩸 BLEEDING OUT</span>' : '', local.med ? `<span class="med">🩹 ×${local.med}</span>` : '', local.crawl ? '<span class="hurt">CRAWLING</span>' : local.crutchN ? '<span class="run">CRUTCHES</span>' : '', local.sprint ? '<span class="run">RUNNING</span>' : ''].join('') : '';
+  const hb = $('heal-bar'); hb.classList.toggle('hidden', !(local.alive && local.healK != null)); if (local.healK != null) hb.firstElementChild.style.width = Math.round(local.healK * 100) + '%';
   $('hud-timer').textContent = fmtTime(s.left);
   $('hud-map').textContent = MAPS[s.map]?.name || '';
   $('hud-kills').textContent = `${me?.k || 0} kills`;
@@ -703,6 +753,7 @@ function frame() {
     if (snap && snap.phase !== 'round') { menuT += dt; const a = menuT * 0.12, R = (MAPS[worldId]?.size || 60) * 0.45; camera.fov = 60; camera.updateProjectionMatrix(); camera.position.set(Math.sin(a) * R, 22, Math.cos(a) * R); camera.lookAt(0, 0, 0); updateAvatars(dt); }
     else if (worldId && snap) {
       updateLocal(dt); updateAvatars(dt); updateCamera(dt); if (sandboxOn) sandboxFrame(dt);
+      for (const m of itemMeshes.values()) { m.rotation.y += dt * 1.2; m.position.y = m.userData.baseY + 0.08 + Math.sin(now / 400 + m.position.x) * 0.06; }
       for (const m of coinMeshes.values()) { m.rotation.y += dt * 2.5; m.position.y = m.userData.baseY + Math.sin(now / 300 + m.position.x) * 0.12; }
     }
     updateHud(dt);
@@ -787,6 +838,7 @@ $('sb-cage').onclick = () => { sfx.playClick(); if (!sandbox.cage()) toast('The 
 $('sb-skip').onclick = () => { sfx.playClick(); sandbox.devices.skip(); };
 $('sb-clean').onclick = () => { sfx.playClick(); sbHeld = null; sbOrgan = null; sandbox.cleanUp(); setSubtitle(null); toast('All clean!', 1200); };
 $('sb-exit').onclick = () => { sfx.playClick(); exitSandbox(); };
+addEventListener('keydown', (e) => { if (e.code === 'KeyH' && mode === 'game' && e.target.tagName !== 'INPUT') useMed(); });
 addEventListener('keydown', (e) => {
   if (!sandboxOn || e.target.tagName === 'INPUT') return;
   if (sandbox.devices.cutscene && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) { e.preventDefault(); sandbox.devices.skip(); return; }
@@ -826,7 +878,7 @@ window.__game = {
   /** test-only: nudge local player position (server still applies its anti-teleport check) */
   setPos(x, y, z) { local.p.x = x; local.p.y = y; local.p.z = z; },
   input, step(n = 1, dt = 1 / 30) { capDt = dt; for (let i = 0; i < n; i++) frame(); }, vm, selectSlot, throwNade, knifeAction,
-  avatarIds() { return [...avatars.keys()]; },
+  avatarIds() { return [...avatars.keys()]; }, get items() { return itemMeshes; }, useMed,
   avatarOf(id) { return avatars.get(id)?.av; }, get conn() { return conn; }, get host() { return host; }, fx, sandbox,
   enterSandbox, exitSandbox, project(x, y, z) { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }, startGame, createPrivate, joinPrivate, setLook: setAvatarLook,
 };

@@ -5,6 +5,7 @@ import { MAPS, MAP_IDS } from './maps.js';
 import { WEAPONS, KILL_COINS, PICKUP_COINS } from './weapons.js';
 import { PLAYER, moveBody, rayWorld, rayAABB, playerBox, spreadDir } from './physics.js';
 import { BotBrain, BOT_NAMES } from './bots.js';
+import { randomCell } from './nav.js';
 import { cleanLook } from './cosmetics.js';
 
 export const MODES = {
@@ -22,7 +23,7 @@ export const HEAD_Y = 2.0;   // hits above this height (from the feet) are heads
 /** Stylized hit zones (synced in kill events): top | head | armL | armR | legL | legR | body */
 export function hitZone(victim, pos, hit) {
   // soldier proportions (game units, 2.62 tall): head top ~2.58, neck ~2.17, shoulders ~2.15, hips ~1.38, knees ~0.72
-  const hy = (hit[1] - pos.y) * (victim.crouch ? PLAYER.height / PLAYER.crouchHeight : 1);   // crouched: same zones, squashed
+  const hy = (hit[1] - pos.y) * (victim.crawl ? PLAYER.height / PLAYER.crawlHeight : victim.crouch ? PLAYER.height / PLAYER.crouchHeight : 1);   // crouched: same zones, squashed
   const lx = (hit[0] - pos.x) * -Math.cos(victim.yaw) + (hit[2] - pos.z) * Math.sin(victim.yaw);
   const side = lx > 0 ? 'R' : 'L';
   if (hy >= 2.42) return 'top';
@@ -33,6 +34,16 @@ export function hitZone(victim, pos, hit) {
 }
 export const LIMB_OF = { armL: 'armL', uarmL: 'armL', armR: 'armR', uarmR: 'armR', legL: 'legL', thighL: 'legL', legR: 'legR', thighR: 'legR' };
 const HEAVY = new Set(['sniper', 'shotgun', 'minigun']);
+// Med kits + crutches (pickups on every map). A med kit stops bleeding and restores wounded limbs (severed limbs stay
+// gone, their bleeding stops); the heal takes longer the worse the wounds. Crutches: one bad leg -> slow upright walk
+// with one hand free (one-handed aim); two bad legs -> both hands on the crutches (no shooting). Both legs severed, or a
+// severed leg without crutches -> crawl.
+export const MED = { max: 2, base: 2.0, hit: 0.8, sever: 1.4, bleed: 1.0, respawn: 25, nMed: 7, nCrutch: 4, reach: 1.6 };
+export function healTime(p) {
+  let t = MED.base; for (const v of Object.values(p.wounds || {})) t += v === 2 ? MED.sever : MED.hit;
+  return t + (p.bleedOutAt ? MED.bleed : 0);
+}
+export function needsHeal(p) { return !!p.bleedOutAt || Object.values(p.wounds || {}).some(v => v === 1); }
 
 let _uid = 1;
 export class Sim {
@@ -118,7 +129,7 @@ export class Sim {
     pl.p = { x: best[0], y: 0, z: best[1] }; pl.v = { x: 0, y: 0, z: 0 };
     pl.yaw = m.teamSpawns && pl.team >= 0 ? (pl.team === 0 ? 0 : Math.PI) : Math.atan2(best[0], best[1]); pl.pitch = 0; // face map center (yaw 0 looks toward -z)
     pl.alive = true; pl.seq++; pl.protectUntil = this.time + this.cfg.protect; pl.spin = 0;
-    pl.wounds = {}; pl.slices = {}; pl.bleedOutAt = 0; pl.speedMul = 1; pl.nades = 2;
+    pl.wounds = {}; pl.slices = {}; pl.bleedOutAt = 0; pl.speedMul = 1; pl.nades = 2; pl.med = 0; pl.crutch = 0; pl.healAt = 0; pl.healDur = 0; pl.crawl = false; pl.crutchN = 0;
     pl.brain?.reset();
     this.emit({ t: 'spawn', id: pl.id, p: [pl.p.x, pl.p.y, pl.p.z], seq: pl.seq });
   }
@@ -131,7 +142,7 @@ export class Sim {
     if (typeof s.sec === 'string' && (WEAPONS[s.sec] || s.sec === '')) pl.sec = s.sec;
     if (typeof s.yaw === 'number') pl.yaw = s.yaw;
     if (typeof s.pitch === 'number') pl.pitch = Math.max(-1.5, Math.min(1.5, s.pitch));
-    pl.crouch = !!s.cr;
+    pl.crouch = !!s.cr && !pl.crawl;
     if (!pl.alive || s.seq !== pl.seq || !Array.isArray(s.p)) return;
     const [x, y, z] = s.p.map(Number);
     if (![x, y, z].every(Number.isFinite)) return;
@@ -157,6 +168,7 @@ export class Sim {
     const pl = this.players.get(id);
     if (!pl || !pl.alive || this.phase !== 'round') return false;
     const w = WEAPONS[wid] || WEAPONS[pl.weapon]; pl.weapon = w.id;
+    if (!this.canFire(pl)) return false;
     if (this.time - pl.lastShot < w.rate * 0.75) return false;
     if (!Array.isArray(o) || o.length !== 3 || !o.every(Number.isFinite)) return false;
     const eye = [pl.p.x, pl.p.y + PLAYER.eye, pl.p.z];
@@ -174,7 +186,7 @@ export class Sim {
       let hitT = wallT, hitP = null, hitPos = null;
       for (const other of this.players.values()) {
         if (!other.alive || !this.enemies(pl, other)) continue;
-        const op = posOf(other), b = playerBox(op, other.crouch); b.minX -= 0.1; b.maxX += 0.1; b.minZ -= 0.1; b.maxZ += 0.1; // small lag allowance
+        const op = posOf(other), b = playerBox(op, other.crawl ? 2 : other.crouch); b.minX -= 0.1; b.maxX += 0.1; b.minZ -= 0.1; b.maxZ += 0.1; // small lag allowance
         const t = rayAABB(o, d, b, hitT);
         if (t < hitT) { hitT = t; hitP = other; hitPos = op; }
       }
@@ -205,8 +217,52 @@ export class Sim {
     this.emit({ t: 'sever', k: killer.id, v: victim.id, z: zone, w: w.id, dir });
   }
   _mobility(p) {
-    let m = 1; for (const l of ['legL', 'legR']) m *= p.wounds?.[l] === 2 ? 0.35 : p.wounds?.[l] ? 0.6 : 1;
-    p.speedMul = m;
+    const L = p.wounds?.legL || 0, R = p.wounds?.legR || 0, bad = (L ? 1 : 0) + (R ? 1 : 0), cut = (L === 2 ? 1 : 0) + (R === 2 ? 1 : 0);
+    p.crawl = cut === 2 || (cut === 1 && !p.crutch);
+    p.crutchN = p.crawl || !p.crutch ? 0 : bad;
+    if (p.crawl) p.speedMul = 0.28;
+    else if (p.crutchN === 1) p.speedMul = cut ? 0.5 : 0.62;
+    else if (p.crutchN === 2) p.speedMul = 0.42;
+    else { let m = 1; for (const v of [L, R]) m *= v ? 0.6 : 1; p.speedMul = m; }
+    if (p.crawl) p.crouch = false;
+  }
+  /** Can this player fire right now? (not mid-heal, not with both hands on crutches) */
+  canFire(p) { return !(p.healAt && this.time < p.healAt) && p.crutchN !== 2; }
+  /** Start using a med kit. */
+  heal(id) {
+    const p = this.players.get(id); if (!p || !p.alive || this.phase !== 'round') return false;
+    if (!(p.med > 0) || (p.healAt && this.time < p.healAt) || !needsHeal(p)) return false;
+    p.healDur = healTime(p); p.healAt = this.time + p.healDur;
+    this.emit({ t: 'heal', id, dur: p.healDur }); return true;
+  }
+  _finishHeal(p) {
+    p.healAt = 0; p.med = Math.max(0, (p.med || 0) - 1);
+    for (const [l, v] of Object.entries(p.wounds || {})) if (v === 1) delete p.wounds[l];   // severed (2) limbs don't grow back
+    p.slices = {}; p.bleedOutAt = 0; this._mobility(p);
+    this.emit({ t: 'healed', id: p.id });
+  }
+  _placeItems() {
+    this.items = new Map(); if (!this.map || this.cfg.mode === 'sandbox') return;
+    const spots = this.map.itemSpots || [];
+    for (let i = 0; i < MED.nMed + MED.nCrutch; i++) {
+      let pos = spots[i]; if (!pos) { try { pos = randomCell(this.map); } catch { pos = null; } }
+      if (!pos) continue;
+      const iid = 'i' + (_uid++); this.items.set(iid, { id: iid, kind: i < MED.nMed ? 'med' : 'crutch', x: pos[0], z: pos[1], at: 0 });
+    }
+  }
+  _tickItems(dt) {
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      if (p.healAt && this.time >= p.healAt) this._finishHeal(p);
+      for (const it of this.items?.values() || []) {
+        if (it.at > this.time || Math.hypot(p.p.x - it.x, p.p.z - it.z) > MED.reach) continue;
+        const legHurt = !!(p.wounds?.legL || p.wounds?.legR);
+        if (it.kind === 'med' && (p.med || 0) < MED.max) p.med = (p.med || 0) + 1;
+        else if (it.kind === 'crutch' && !p.crutch && legHurt) { p.crutch = 1; this._mobility(p); }
+        else continue;
+        it.at = this.time + MED.respawn; this.emit({ t: 'item', iid: it.id, id: p.id, kind: it.kind });
+      }
+    }
   }
   /**
    * Fall damage from a landing (client reports the drop height in game units, server clamps). Trench drops (~2) are free;
@@ -227,11 +283,12 @@ export class Sim {
   /** Knife: short-range slice. Each slice leaves a cut; 3 on a limb/head severs it, 4 on the torso kills. */
   melee(id, o, d) {
     const pl = this.players.get(id); if (!pl || !pl.alive || this.phase !== 'round') return false;
+    if (!this.canFire(pl)) return false;
     if (this.time - (pl.lastMelee || -9) < 0.42) return false; pl.lastMelee = this.time;
     if (!Array.isArray(o) || !Array.isArray(d) || ![...o, ...d].every(Number.isFinite)) return false;
     const L = Math.hypot(...d) || 1; d = d.map(x => x / L);
     const wallT = rayWorld(this.map, o, d, 2.6); let hitT = wallT, hitP = null;
-    for (const other of this.players.values()) { if (!other.alive || !this.enemies(pl, other)) continue; const b = playerBox(other.p, other.crouch); b.minX -= 0.2; b.maxX += 0.2; b.minZ -= 0.2; b.maxZ += 0.2; const t = rayAABB(o, d, b, hitT); if (t < hitT) { hitT = t; hitP = other; } }
+    for (const other of this.players.values()) { if (!other.alive || !this.enemies(pl, other)) continue; const b = playerBox(other.p, other.crawl ? 2 : other.crouch); b.minX -= 0.2; b.maxX += 0.2; b.minZ -= 0.2; b.maxZ += 0.2; const t = rayAABB(o, d, b, hitT); if (t < hitT) { hitT = t; hitP = other; } }
     this.emit({ t: 'swing', id });
     if (!hitP || this.time < hitP.protectUntil) return true;
     const at = [o[0] + d[0] * hitT, o[1] + d[1] * hitT, o[2] + d[2] * hitT];
@@ -248,6 +305,7 @@ export class Sim {
   /** Frag grenade: thrown from o with velocity v; bounces, explodes after the fuse. */
   grenade(id, o, v) {
     const pl = this.players.get(id); if (!pl || !pl.alive || this.phase !== 'round') return false;
+    if (!this.canFire(pl)) return false;
     if ((pl.nades ?? 2) <= 0 || this.time - (pl.lastNade || -9) < 1) return false;
     if (![...o, ...v].every(Number.isFinite)) return false;
     pl.nades = (pl.nades ?? 2) - 1; pl.lastNade = this.time;
@@ -326,6 +384,7 @@ export class Sim {
     for (const p of this.players.values()) { p.kills = 0; p.deaths = 0; p.alive = false; }
     for (const p of this.players.values()) this._spawn(p);
     for (let i = 0; i < 3; i++) this._spawnCoin();
+    this._placeItems();
     this.emit({ t: 'phase', phase: 'round', map: this.mapId });
   }
   _endRound() {
@@ -370,6 +429,7 @@ export class Sim {
       if (p.p.y < -5) this._spawn(p);
     }
     this._record();
+    this._tickItems(dt);
     // coins
     this._coinTimer += dt;
     if (this._coinTimer >= this.cfg.coinEvery) { this._coinTimer = 0; this._spawnCoin(); }
@@ -394,7 +454,8 @@ export class Sim {
       tm: Math.round(this.time * 1000), phase: this.phase, left: Math.max(0, Math.round((this.phaseEnds - this.time) * 10) / 10),
       map: this.mapId,
       pl: [...this.players.values()].map(p => ({ id: p.id, n: p.name, b: p.bot ? 1 : 0, x: r(p.p.x), y: r(p.p.y), z: r(p.p.z),
-        yw: r(p.yaw), pt: r(p.pitch), w: p.weapon, a: p.alive ? 1 : 0, k: p.kills, d: p.deaths, s: p.seq, pr: this.time < p.protectUntil ? 1 : 0, lk: p.look, tm: p.team, wd: p.wounds && Object.keys(p.wounds).length ? p.wounds : undefined, bl: p.bleedOutAt ? 1 : 0, gn: p.nades ?? 2, h: p.held && p.held !== 'gun' ? p.held : undefined, sc: p.sec || undefined, cr: p.crouch ? 1 : undefined })),
+        yw: r(p.yaw), pt: r(p.pitch), w: p.weapon, a: p.alive ? 1 : 0, k: p.kills, d: p.deaths, s: p.seq, pr: this.time < p.protectUntil ? 1 : 0, lk: p.look, tm: p.team, wd: p.wounds && Object.keys(p.wounds).length ? p.wounds : undefined, bl: p.bleedOutAt ? 1 : 0, gn: p.nades ?? 2, h: p.held && p.held !== 'gun' ? p.held : undefined, sc: p.sec || undefined, cr: p.crouch ? 1 : undefined, mk: p.med || undefined, cu: p.crutch || undefined, cn: p.crutchN || undefined, cw: p.crawl ? 1 : undefined, hl: p.healAt && this.time < p.healAt ? Math.round((1 - (p.healAt - this.time) / p.healDur) * 100) / 100 : undefined })),
+      it: [...(this.items?.values() || [])].filter(i => i.at <= this.time).map(i => [i.id, i.kind === 'med' ? 0 : 1, r(i.x), r(i.z)]),
       nd: this.nades.map(n => [n.id, r(n.p.x), r(n.p.y), r(n.p.z)]),
       mode: this.cfg.mode, ts: this.cfg.teams ? this.teamScores() : null, kl: this.cfg.killLimit,
       coins: [...this.coins.values()].map(c => [c.id, r(c.x), r(c.y), r(c.z)]),

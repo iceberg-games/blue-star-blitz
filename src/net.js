@@ -18,6 +18,7 @@ export class LocalHost {
   shoot(o, ds, w) { this.sim.shoot('me', o, ds, w); }
   melee(o, d) { this.sim.melee('me', o, d); }
   fall(h) { this.sim.fall('me', h); }
+  heal() { return this.sim.heal('me'); }
   grenade(o, v) { this.sim.grenade('me', o, v); }
   vote(m) { this.sim.vote('me', m); }
   setLook(l) { this.sim.setLook('me', l); }
@@ -82,6 +83,7 @@ export class NetHost {
   shoot(o, ds, w, vt) { this.conn.send({ t: 'shoot', o, ds, w, vt }); }
   melee(o, d) { this.conn.send({ t: 'melee', o, d }); }
   fall(h) { this.conn.send({ t: 'fall', h }); }
+  heal() { this.conn.send({ t: 'heal' }); return true; }
   grenade(o, v) { this.conn.send({ t: 'nade', o, v }); }
   vote(m) { this.conn.send({ t: 'vote', map: m }); }
   setLook(l) { this.conn.send({ t: 'look', look: l }); }

@@ -192,3 +192,9 @@ label.check { justify-content: flex-start; }
 #sb-skip small { opacity: .6; font-size: 12px; }
 body.cutscene #sandbox-hud, body.cutscene #hud, body.cutscene #hotbar, body.cutscene #crosshair, body.cutscene #touch { visibility: hidden; }
 @media (max-width: 900px), (pointer: coarse) { #sandbox-hud { display: grid; grid-template-columns: 1fr 1fr; width: 236px; } #sandbox-hud.hidden { display: none; } #sb-skip { font-size: 16px; padding: 8px 14px; bottom: 18px; } }
+
+#heal-bar { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); width: 240px; height: 22px; background: rgba(0,0,0,.55); border: 2px solid #fff; border-radius: 12px; overflow: hidden; }
+#heal-bar.hidden { display: none; }
+#heal-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #2fb46c, #7be3a5); }
+#heal-bar span { position: relative; display: block; text-align: center; font: 900 13px/18px Trebuchet MS, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; }
+#hud-limbs .med { color: #ff8a8a; }

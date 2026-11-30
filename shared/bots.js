@@ -6,6 +6,8 @@ import { WEAPONS } from './weapons.js';
 import { PLAYER, los, spreadDir } from './physics.js';
 import { findPath, randomCell, buildNav } from './nav.js';
 
+const needsHealB = (p) => !!p.bleedOutAt || Object.values(p.wounds || {}).some(v => v === 1);
+
 export const BOT_NAMES = ['MaxPlays', 'zoe_rocks', 'Captain_Leo', 'pixelpanda', 'Blaze2015', 'sunnyday77', 'TurboTom', 'mia.builds',
   'NinjaNoodle', 'koolkat', 'StarSky12', 'jakeyboy', 'BubbleBeam', 'luna_x', 'FrostByte', 'ollie_gg', 'RocketRyan', 'Peanut_fan'];
 
@@ -84,9 +86,21 @@ export class BotBrain {
     return best;
   }
 
+  nearestItem(kind, maxD) {
+    let best = null, bd = maxD;
+    for (const it of this.sim.items?.values() || []) {
+      if (it.kind !== kind || it.at > this.sim.time) continue;
+      const d = Math.hypot(it.x - this.pl.p.x, it.z - this.pl.p.z); if (d < bd) { bd = d; best = it; }
+    }
+    return best;
+  }
+  healing() { return this.pl.healAt && this.sim.time < this.pl.healAt; }
   think() {
     const sim = this.sim, me = this.pl, w = WEAPONS[me.weapon];
     const seen = this.pickTarget();
+    // patch up: use a med kit when hurt and nobody is in sight (or bleeding out: right away)
+    if (!this.healing() && me.med > 0 && needsHealB(me) && (!seen || me.bleedOutAt)) { if (sim.heal(me.id)) { this.path = null; this.mode = 'roam'; } }
+    if (this.healing()) { this.path = null; return; }
     if (seen) {
       if (seen !== this.target) {
         this.target = seen;
@@ -126,6 +140,12 @@ export class BotBrain {
         this.goTo(...this.lastKnown);
         if (Math.hypot(this.lastKnown[0] - me.p.x, this.lastKnown[1] - me.p.z) < 2) { this.lastKnown = null; this.mode = 'roam'; }
       }
+    }
+    if (this.mode === 'roam' || (this.mode === 'hunt' && (needsHealB(me) || me.crawl))) {
+      // hurt: go for a med kit (bleeding: any distance up to 40) or crutches for a bad leg
+      const legBad = !!(me.wounds?.legL || me.wounds?.legR);
+      const it = (needsHealB(me) && !(me.med > 0) && this.nearestItem('med', me.bleedOutAt ? 40 : 30)) || (legBad && !me.crutch && this.nearestItem('crutch', 30)) || (!(me.med > 0) && this.nearestItem('med', 12));
+      if (it) { this.mode = 'roam'; this.goTo(it.x, it.z); return; }
     }
     if (this.mode === 'roam') {
       const coin = this.nearestCoin(30);
@@ -169,10 +189,11 @@ export class BotBrain {
     if (fighting && sim.map?.custom === 'trenches') {
       if (sim.time >= (this.coverUntil || 0)) { this.ducked = !this.ducked; this.coverUntil = sim.time + (this.ducked ? rand(0.7, 1.5) : rand(1.6, 3)); }
     } else this.ducked = false;
-    me.crouch = !!this.ducked;
+    if (this.healing()) { me.v.x = 0; me.v.z = 0; }
+    me.crouch = !!this.ducked && !me.crawl;
     if (me.crouch) { me.v.x *= 0.45; me.v.z *= 0.45; }
     // shooting
-    if (fighting && !this.ducked && sim.time >= this.reactAt) {
+    if (fighting && !this.ducked && sim.time >= this.reactAt && sim.canFire(me)) {
       const aimOff = Math.abs(wrap(this.wantYaw - me.yaw));
       if (w.spinUp) this.spin = Math.min(w.spinUp, this.spin + dt); 
       const ready = sim.time - me.lastShot >= w.rate * rand(1, 1.25) && (!w.spinUp || this.spin >= w.spinUp);

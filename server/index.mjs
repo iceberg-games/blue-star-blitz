@@ -131,6 +131,7 @@ wss.on('connection', (ws) => {
     switch (m.t) {
       case 'st': if (sim) { if (m.w && !c.wallet.owned.includes(m.w)) m.w = 'pistol'; sim.setState(c.id, m); } break;
       case 'fall': if (sim) sim.fall(c.id, Number(m.h)); break;
+      case 'heal': if (sim) sim.heal(c.id); break;
       case 'melee': if (sim && Array.isArray(m.o) && Array.isArray(m.d)) sim.melee(c.id, m.o.map(Number), m.d.map(Number)); break;
       case 'nade': if (sim && Array.isArray(m.o) && Array.isArray(m.v)) sim.grenade(c.id, m.o.map(Number), m.v.map(Number)); break;
       case 'shoot': if (sim && c.wallet.owned.includes(m.w)) sim.shoot(c.id, m.o, m.ds, m.w, Number(m.vt)); break;

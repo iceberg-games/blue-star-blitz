@@ -265,7 +265,48 @@ export class Soldier {
    * Gait: hip flex + knee bend in swing phase, heel strike, pelvis bob + sway (weight shift), counter-rotating torso, arm swing
    * when hands are free (gun arms stay on the weapon via IK).
    */
-  pose(dt, { speed = 0, pitch = 0, air = false, kick = 0, crouch = 0 } = {}) {
+  /** Walking aids: crutches (0 none, 1 = one crutch on `side` 'L'|'R', 2 = a pair) and crawling (both legs gone). */
+  setAids({ crutch = 0, side = 'L', crawl = false } = {}) {
+    this.crutchN = crawl ? 0 : crutch; this.crutchSide = side; this.crawl = !!crawl;
+    if (this.crutchN && !this.crutches) {
+      const wood = new THREE.MeshStandardMaterial({ color: '#b08a5a', roughness: 0.6 }), rub = new THREE.MeshStandardMaterial({ color: '#2a2a2a', roughness: 0.9 }), alu = new THREE.MeshStandardMaterial({ color: '#b9c0c6', metalness: 0.7, roughness: 0.35 });
+      this.crutches = {};
+      for (const [n, sx] of [['L', 1], ['R', -1]]) {
+        const g = new THREE.Group(); g.name = 'crutch' + n; g.position.set(sx * 0.215, 0.43, 0.02); this.bones.torso.add(g);
+        const pad = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.12, 4, 8), rub); pad.rotation.x = Math.PI / 2; g.add(pad);
+        for (const z of [-0.035, 0.035]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.5, 6), alu); r.position.set(0, -0.25, z); g.add(r); }
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.09, 6), wood); grip.rotation.x = Math.PI / 2; grip.position.y = -0.33; g.add(grip);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.75, 6), alu); shaft.position.y = -0.85; g.add(shaft);
+        const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.05, 8), rub); tip.position.y = -1.24; g.add(tip);
+        g.traverse(o => { if (o.isMesh) o.castShadow = true; }); g.visible = false; this.crutches[n] = g;
+      }
+    }
+    if (this.crutches) for (const n of ['L', 'R']) this.crutches[n].visible = this.crutchN === 2 || (this.crutchN === 1 && n === side);
+  }
+  pose(dt, opts = {}) {
+    this._pose(dt, opts);
+    const B = this.bones, ph = this.walk, A = this._amp ?? 0, pitch = opts.pitch || 0;
+    if (this.crawl) {                     // prone, pulling along on the forearms
+      B.hips.position.set(0, 0.2, 0); B.hips.rotation.set(1.48, Math.sin(ph) * 0.08 * A, 0);
+      B.torso.rotation.set(0.04, Math.sin(ph) * 0.12 * A, 0); B.head.rotation.set(-1.05 - pitch * 0.3, 0, 0);
+      for (const [n, s, off] of [['L', 1, 0], ['R', -1, Math.PI]]) {
+        const k = Math.sin(ph + off) * A;
+        B['arm' + n].quaternion.setFromEuler(new THREE.Euler(-2.35 + k * 0.45, 0, s * 0.35));
+        B['fore' + n].quaternion.setFromEuler(new THREE.Euler(-0.9 - Math.max(0, k) * 0.5, 0, 0));
+        B['leg' + n].rotation.set(0.05 + k * 0.12, 0, s * 0.12); B['shin' + n].rotation.set(0.15 + Math.max(0, -k) * 0.4, 0, 0);
+      }
+      if (this.gun) this.gun.visible = false;
+    } else if (this.crutchN) {            // crutch arm(s) planted, crutch swings forward with the step
+      for (const n of this.crutchN === 2 ? ['L', 'R'] : [this.crutchSide]) {
+        const s = n === 'L' ? 1 : -1, sw = Math.sin(ph) * 0.32 * A * (this.crutchN === 2 ? 1 : s);
+        if (this.crutches?.[n]) this.crutches[n].rotation.set(-0.08 - sw, 0, s * 0.06);
+        B['arm' + n].quaternion.setFromEuler(new THREE.Euler(-0.32 - sw, 0, -s * 0.12));
+        B['fore' + n].quaternion.setFromEuler(new THREE.Euler(-0.45, 0, 0));
+      }
+      if (this.crutchN === 2 && this.gun) this.gun.visible = false;
+    }
+  }
+  _pose(dt, { speed = 0, pitch = 0, air = false, kick = 0, crouch = 0 } = {}) {
     const B = this.bones, k = Math.min(1, dt * 6);
     // smoothed gait inputs (remote speeds are noisy): walk 0..1, run 0..1 blend without popping
     this._spd = (this._spd ?? 0) + (Math.min(1.6, speed) - (this._spd ?? 0)) * k;
@@ -290,12 +331,14 @@ export class Soldier {
     const hitch = (this.disabled.legL ? Math.max(0, Math.sin(ph)) : 0) + (this.disabled.legR ? Math.max(0, -Math.sin(ph)) : 0);   // limp: hip drops on the hurt leg
     B.hips.position.y = 0.95 - 0.03 * A - run * 0.04 + bob - crouch * 0.46 - heavy * 0.02 - hitch * 0.05 * A;
     B.hips.position.x = Math.sin(ph) * 0.018 * A * (1 - run * 0.5);           // weight shift over the stance leg
-    B.hips.rotation.y = Math.sin(ph) * 0.12 * A;
+    B.hips.rotation.set(0, Math.sin(ph) * 0.12 * A, 0);
     B.torso.rotation.set(0.04 + run * 0.18 + crouch * 0.35, -Math.sin(ph) * 0.14 * A, 0);
     B.head.rotation.set(-pitch * 0.6 - run * 0.12, Math.sin(ph) * 0.05 * A, 0);
     // arms
     const gm = this.gunMount, V = this._v;
-    if (this.gun && !this.lowered) {
+    const cArm = this.crutchN === 1 && !this.crawl ? this.crutchSide : null;
+    if (cArm) { this._dis0 = this.disabled; this.disabled = { ...this.disabled, ['arm' + cArm]: true }; }
+    if (this.gun && !this.lowered && this.crutchN !== 2) {
       gm.position.set(0.09, 0.37 - kick * 0.01, 0.2 - kick * 0.05 - run * 0.04);
       gm.rotation.set(-pitch * 0.9 + run * 0.5 - kick * 0.12, run * 0.6, run * 0.3);
       gm.updateMatrix();
@@ -314,6 +357,7 @@ export class Soldier {
       B['fore' + n].quaternion.setFromEuler(new THREE.Euler(dangle ? 0.05 : -(0.25 + run * 1.1 + Math.max(0, sw * s) * 0.3), 0, 0));
     }
     if (this.gun) this.gun.visible = !this.lowered;
+    if (cArm) this.disabled = this._dis0;
   }
   /** Underwear only (surgery table): no vest, uniform, helmet, gear or gun; bare skin with dark boxer shorts. */
   strip() {
