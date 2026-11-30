@@ -98,7 +98,7 @@ export class Surgery {
       for (const sx of [-1, 1]) { const l = new THREE.Mesh(this._cutGeo, lipM); l.position.set(sx * 0.7, 0, 0.3); l.scale.set(0.45, 1, 0.9); m.add(l); }
       torso.add(m); this.cuts.push(m); this.patient.len += len;
       const wp = h.point; this.fx.spray?.(wp, V(0, 1, 0), 3); if (Math.random() < 0.3) this.fx.droplet?.(wp);
-      if (!this.patient.opened && this.patient.len > 0.55) this._open();
+      if (!this.patient.opened && this.patient.len > 0.32) this._open();
     }
     if (!s || s.distanceTo(lp) >= 0.012) { this.stroke = lp; if (!this._sliceT || performance.now() - this._sliceT > 260) { this._sliceT = performance.now(); this.sound('slice', h.point); } }
   }

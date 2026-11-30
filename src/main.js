@@ -236,7 +236,7 @@ async function joinPrivate() {
   c.send({ t: 'join', code });
 }
 function leaveGame() {
-  if (sandboxOn) { sandboxOn = false; sbHeld = null; sandbox.exit(); $('sandbox-hud').classList.add('hidden'); setSubtitle(null); local.view = local.prevView || local.view; }
+  if (sandboxOn) { sandboxOn = false; sbHeld = null; sbOrgan = null; sandbox.exit(); $('sandbox-hud').classList.add('hidden'); setSubtitle(null); local.view = local.prevView || local.view; }
   if (host) host.close(); host = null; mode = 'menu'; clearGame(); sfx.minigunMotor(0);
   fx.cleanUp(); for (const d of dropped) scene.remove(d.g); dropped.length = 0;   // corpses, blood and dropped guns stay in the match
   document.exitPointerLock?.(); enterMenu();
@@ -390,9 +390,9 @@ function sampleRemote(a, delay) {
 // ---------- local player ----------
 function ownedList() { return WEAPON_IDS.filter(id => store.owns(id)); }
 // ---- hotbar (Roblox-style): hand items = up to 2 guns (two hands; one if an arm is hit), then knife, frag grenade, grab tool ----
-const SLOT_ICON = { knife: '🔪', nade: '💣', grab: '✋' };
+const SLOT_ICON = { knife: '🔪', nade: '💣', grab: '✋', scalpel: '🩺' };
 function capacity() { return local.wounds.armL || local.wounds.armR ? 1 : 2; }
-function hotbar() { return [...local.guns.map(id => ({ k: 'gun', id })), { k: 'knife' }, { k: 'nade' }, { k: 'grab' }]; }
+function hotbar() { return [...local.guns.map(id => ({ k: 'gun', id })), { k: 'knife' }, { k: 'nade' }, { k: 'grab' }, ...(sandboxOn ? [{ k: 'scalpel' }] : [])]; }
 function resetLoadout() {
   const eq = store.owns(store.get().equipped) ? store.get().equipped : 'pistol';
   local.guns = eq === 'pistol' ? ['rifle', 'pistol'] : [eq, eq === 'rifle' ? 'pistol' : 'rifle'];
@@ -404,7 +404,7 @@ function carryWeight() { return local.guns.reduce((t, id) => t + (WEAPONS[id]?.w
 function renderGunsBar() {
   const bar = hotbar();
   $('guns-bar').innerHTML = bar.map((it, i) => {
-    const on = i === local.slot, name = it.k === 'gun' ? WEAPONS[it.id].name : it.k === 'knife' ? 'Knife' : it.k === 'nade' ? `Frag ×${local.nades}` : 'Grab';
+    const on = i === local.slot, name = it.k === 'gun' ? WEAPONS[it.id].name : it.k === 'knife' ? 'Knife' : it.k === 'nade' ? `Frag ×${local.nades}` : it.k === 'scalpel' ? 'Scalpel' : 'Grab';
     const dis = it.k === 'nade' && local.nades <= 0;
     return `<div class="slot ${on ? 'on' : ''} ${dis ? 'dis' : ''}" data-i="${i}"><b>${i + 1}</b><span class="ic">${it.k === 'gun' ? gunIcon(it.id) : SLOT_ICON[it.k]}</span><span class="nm">${esc(name)}</span></div>`;
   }).join('');
@@ -439,7 +439,10 @@ function dropExtraGun() {
   const i = hotbar().findIndex(it => it.k === local.held && (it.k !== 'gun' || it.id === local.weapon)); selectSlot(Math.max(0, i), true);
 }
 function grabAction() {
-  if (sandboxOn) {                                   // sandbox: pick up / throw soldier dummies
+  if (sandboxOn) {                                   // sandbox: pick up / throw soldier dummies; pull organs on the surgery table
+    const eyeV = new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z);
+    if (sbOrgan) { sandbox.surgery.drop(sbOrgan, camForward().multiplyScalar(5).add(new THREE.Vector3(0, 2, 0))); sbOrgan = null; sfx.playClick(); return; }
+    if (!sbHeld) { sbOrgan = sandbox.surgery.grab(eyeV, camForward()); if (sbOrgan) { toast(`Pulled out the ${sbOrgan.userData.organ}: click again to drop it`, 1500); return; } }
     if (sbHeld) { const v = camForward().multiplyScalar(17).add(new THREE.Vector3(local.v.x * 0.6, 4, local.v.z * 0.6)); sandbox.throwIt(sbHeld, v); sbHeld = null; sfx.playClick(); return; }
     sbHeld = sandbox.grabNear(new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), camForward());
     if (sbHeld) { sfx.playClick(); toast('Click again to throw · Q/1-5 to drop', 1400); return; }
@@ -603,7 +606,7 @@ function updateAvatars(dt) {
   // me
   const meSnap = snap?.pl.find(p => p.id === host.myId);
   if (meSnap && local.alive) {
-    const a = ensureAvatar({ ...meSnap, w: local.weapon, h: local.held === 'gun' ? undefined : local.held, sc: otherGun(), gn: local.nades, wd: local.wounds });
+    const a = ensureAvatar({ ...meSnap, w: local.weapon, h: local.held === 'gun' ? undefined : local.held === 'scalpel' ? 'knife' : local.held, sc: otherGun(), gn: local.nades, wd: local.wounds });
     a.av.root.position.set(local.p.x, local.p.y, local.p.z); a.av.root.rotation.y = local.yaw + Math.PI;
     a.av.root.visible = !local.zoomed && local.view !== 'fp';
     a.av.pose(dt, { speed: gait(local.speedNow || 0), pitch: local.pitch, air: !local.grounded, kick: local.kick, crouch: local.crouchK });
@@ -634,7 +637,7 @@ function updateAvatars(dt) {
   if (local.alive && local.bleeding && fx.gore) { local.dripT = (local.dripT || 0) - dt; if (local.dripT <= 0) { local.dripT = 0.3; fx.drip(local.p.x + (Math.random() - 0.5) * 0.4, fx.floorY(local.p.x, local.p.y + 1, local.p.z), local.p.z + (Math.random() - 0.5) * 0.4, 0.06 + Math.random() * 0.12); } }
   // first-person hands + item
   const inRound = mode === 'game' && snap?.phase === 'round';
-  vm.setItem(local.held, local.weapon);
+  vm.setItem(local.held === 'scalpel' ? 'knife' : local.held, local.weapon);
   vm.update(dt, { kick: local.kick, moving: Math.min(1, (local.speedNow || 0) / WALK), sprint: local.sprint ? 1 : 0, look: local.lastLook || { dx: 0, dy: 0 }, disabled: { armL: !!local.wounds.armL, armR: !!local.wounds.armR },
     visible: inRound && local.alive && local.view === 'fp' && !local.zoomed });
   if (vm.item?.userData.spinner) vm.item.userData.spinner.rotation.z += dt * 40 * (local.spin / (WEAPONS[local.weapon].spinUp || 1));
@@ -747,12 +750,15 @@ function enterSandbox() {
   $('sandbox-hud').classList.remove('hidden'); sandbox.enter(new THREE.Vector3(SB.spawn[0], 0, SB.spawn[1] - 5));
 }
 function exitSandbox() { leaveGame(); }
+let sbOrgan = null;
 function sandboxFrame(dt) {
   if (sbHeld) {
     if (local.held !== 'grab' || !local.alive) { sandbox.drop(sbHeld); sbHeld = null; }
     else sandbox.carry(sbHeld, new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), camForward(), local.yaw, dt);
   }
+  if (sbOrgan) { if (local.held !== 'grab') { sandbox.surgery.drop(sbOrgan, new THREE.Vector3()); sbOrgan = null; } else sandbox.surgery.carry(sbOrgan, new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), camForward()); }
   sandbox.update(dt);
+  sandbox.surgery.update(dt, { firing: input.firing && local.held === 'scalpel', scalpel: local.held === 'scalpel', eye: new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), fwd: camForward() });
 }
 $('btn-sandbox').onclick = () => { sfx.playClick(); enterSandbox(); };
 const sbSpawn = (moving) => { if (sandbox.dummies.length >= 10) { toast('Max 10 dummies, use Clean Up or the machines', 1500); return; } const f = camForward().setY(0).normalize(); sandbox.spawn(moving, new THREE.Vector3(local.p.x + f.x * 4, 0, local.p.z + f.z * 4)); };
@@ -760,12 +766,14 @@ $('sb-spawn').onclick = () => { sfx.playClick(); sbSpawn(false); };
 $('sb-spawn-move').onclick = () => { sfx.playClick(); sbSpawn(true); };
 $('sb-shred').onclick = () => { sfx.playClick(); if (!sandbox.shred()) toast('Shredder is busy', 900); };
 $('sb-crush').onclick = () => { sfx.playClick(); if (!sandbox.crush()) toast('Crusher is busy', 900); };
+$('sb-surg').onclick = () => { sfx.playClick(); if (!sandbox.surg()) toast('Surgery table is taken: Clean Up first', 1200); else { toast('Strapped down. Select the Scalpel (slot 6) and drag across his torso', 2600); } };
+sandbox.surgery.onToast = (m) => toast(m, 1800);
 $('sb-tent').onclick = () => { sfx.playClick(); if (!sandbox.tentacle()) toast('Tentacle machine is busy', 900); };
-$('sb-clean').onclick = () => { sfx.playClick(); sbHeld = null; sandbox.cleanUp(); setSubtitle(null); toast('All clean!', 1200); };
+$('sb-clean').onclick = () => { sfx.playClick(); sbHeld = null; sbOrgan = null; sandbox.cleanUp(); setSubtitle(null); toast('All clean!', 1200); };
 $('sb-exit').onclick = () => { sfx.playClick(); exitSandbox(); };
 addEventListener('keydown', (e) => {
   if (!sandboxOn || e.target.tagName === 'INPUT') return;
-  if (e.code === 'KeyB') $('sb-spawn').onclick(); else if (e.code === 'KeyN') $('sb-spawn-move').onclick(); else if (e.code === 'KeyC') $('sb-clean').onclick();
+  if (e.code === 'KeyB') $('sb-spawn').onclick(); else if (e.code === 'KeyN') $('sb-spawn-move').onclick(); else if (e.code === 'KeyX') $('sb-clean').onclick();
 });
 $('btn-shop').onclick = () => { sfx.unlockAudio(); sfx.playClick(); renderShop(thumbs, buyItem); refreshCoins(); show('shop'); };
 $('btn-settings').onclick = () => { sfx.unlockAudio(); sfx.playClick(); $('set-name').value = store.get().settings.name || ''; $('name-err').textContent = ''; show('settings'); };
