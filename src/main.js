@@ -236,7 +236,7 @@ async function joinPrivate() {
   c.send({ t: 'join', code });
 }
 function leaveGame() {
-  if (sandboxOn) { sandboxOn = false; sbHeld = null; sbOrgan = null; sandbox.exit(); $('sandbox-hud').classList.add('hidden'); setSubtitle(null); local.view = local.prevView || local.view; }
+  if (sandboxOn) { sandboxOn = false; sbHeld = null; sbOrgan = null; sandbox.exit(); $('sandbox-hud').classList.add('hidden'); setSubtitle(null); document.body.classList.remove('cutscene'); $('sb-skip').classList.add('hidden'); local.view = local.prevView || local.view; }
   if (host) host.close(); host = null; mode = 'menu'; clearGame(); sfx.minigunMotor(0);
   fx.cleanUp(); for (const d of dropped) scene.remove(d.g); dropped.length = 0;   // corpses, blood and dropped guns stay in the match
   document.exitPointerLock?.(); enterMenu();
@@ -709,6 +709,7 @@ function frame() {
   }
   fx.update(dt);
   sfx.setListener(camera.position, camForward(), new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion));
+  if (NO_VM) vm.group.visible = false;   // ?novm: clean camera for demo recordings
   renderer.render(scene, camera);
   fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
   if (!CAPTURE) requestAnimationFrame(frame);
@@ -737,16 +738,20 @@ $('btn-warn-ok').onclick = () => { sfx.unlockAudio(); sfx.playClick(); store.set
 // ---------- SANDBOX: a walkable machine map (normal game loop, LocalHost 'sandbox' mode, no bots) ----------
 let voiceBuf = null;
 const VOICE_URL = import.meta.env.BASE_URL + 'sounds/tentacle-voice.mp3';   // Colin's voice line (tentacle machine)
+let voice2Buf = null;
+const VOICE2_URL = import.meta.env.BASE_URL + 'sounds/stab-voice.mp3';      // Colin's voice line 2 (stab rig)
 function setSubtitle(text) { const el = $('subtitle'); if (!el) return; el.textContent = text || ''; el.classList.toggle('hidden', !text); }
 const sandbox = new Sandbox(scene, fx, {
   onSubtitle: setSubtitle,
   playVoice: (pos) => (voiceBuf ? sfx.playBufferAt(voiceBuf, pos, { gain: 1.4, refDistance: 6 }) : null),
+  playVoice2: (pos) => { window.__voice2 = (window.__voice2 || 0) + 1; return voice2Buf ? sfx.playBufferAt(voice2Buf, pos, { gain: 1.4, refDistance: 6 }) : null; },
   sound: (kind, pos) => { if (kind === 'clamp' || kind === 'strain') sfx.playMachine(kind); else if (kind === 'grind' && !fx.gore) sfx.playMachine('grind'); else fx.sound(kind, pos); },
 });
 let sandboxOn = false, sbHeld = null;
-const SURGERY_ON = !params.has('nosurgery');   // surgery table (kill switch: ?nosurgery)
+const SURGERY_ON = !params.has('nosurgery');
+const NO_VM = params.has('novm');   // surgery table (kill switch: ?nosurgery)
 function enterSandbox() {
-  sfx.unlockAudio(); sfx.preloadGore(); sfx.loadSound(VOICE_URL).then(b => { voiceBuf = b; });
+  sfx.unlockAudio(); sfx.preloadGore(); sfx.loadSound(VOICE_URL).then(b => { voiceBuf = b; }); sfx.loadSound(VOICE2_URL).then(b => { voice2Buf = b; });
   const h = new LocalHost({ mode: 'sandbox' }, helloNow());
   beginGame(h); sandboxOn = true; local.prevView = local.view; local.view = params.get('view') === 'fp' ? 'fp' : 'tp';   // third person by default
   $('sandbox-hud').classList.remove('hidden'); sandbox.enter(new THREE.Vector3(SB.spawn[0], 0, SB.spawn[1] - 5));
@@ -760,6 +765,10 @@ function sandboxFrame(dt) {
   }
   if (sbOrgan) { if (local.held !== 'grab') { sandbox.surgery.drop(sbOrgan, new THREE.Vector3()); sbOrgan = null; } else sandbox.surgery.carry(sbOrgan, new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), camForward()); }
   sandbox.update(dt);
+  // Monster Cage cutscene: the camera is taken over (skip: button / Enter / Space / Esc)
+  const cs = sandbox.devices.cutscene;
+  if (cs) { const p = sandbox.devices.camPose(); camera.position.copy(p.pos); camera.lookAt(p.look); }
+  if (!!cs !== document.body.classList.contains('cutscene')) { document.body.classList.toggle('cutscene', !!cs); $('sb-skip').classList.toggle('hidden', !cs); }
   if (SURGERY_ON) sandbox.surgery.update(dt, { firing: input.firing && local.held === 'scalpel', scalpel: local.held === 'scalpel', eye: new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), fwd: camForward() });
 }
 $('btn-sandbox').onclick = () => { sfx.playClick(); enterSandbox(); };
@@ -772,10 +781,15 @@ $('sb-surg').onclick = () => { sfx.playClick(); if (!sandbox.surg()) toast('Surg
 sandbox.surgery.onToast = (m) => toast(m, 1800);
 sandbox.surgery.enabled = SURGERY_ON; if (!SURGERY_ON) $('sb-surg').classList.add('hidden');
 $('sb-tent').onclick = () => { sfx.playClick(); if (!sandbox.tentacle()) toast('Tentacle machine is busy', 900); };
+$('sb-stab').onclick = () => { sfx.playClick(); if (!sandbox.stab()) toast('Stab rig is busy', 900); };
+$('sb-saw').onclick = () => { sfx.playClick(); if (!sandbox.saw()) toast('Blade saw is busy', 900); };
+$('sb-cage').onclick = () => { sfx.playClick(); if (!sandbox.cage()) toast('The monsters are busy', 900); };
+$('sb-skip').onclick = () => { sfx.playClick(); sandbox.devices.skip(); };
 $('sb-clean').onclick = () => { sfx.playClick(); sbHeld = null; sbOrgan = null; sandbox.cleanUp(); setSubtitle(null); toast('All clean!', 1200); };
 $('sb-exit').onclick = () => { sfx.playClick(); exitSandbox(); };
 addEventListener('keydown', (e) => {
   if (!sandboxOn || e.target.tagName === 'INPUT') return;
+  if (sandbox.devices.cutscene && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) { e.preventDefault(); sandbox.devices.skip(); return; }
   if (e.code === 'KeyB') $('sb-spawn').onclick(); else if (e.code === 'KeyN') $('sb-spawn-move').onclick(); else if (e.code === 'KeyX') $('sb-clean').onclick();
 });
 $('btn-shop').onclick = () => { sfx.unlockAudio(); sfx.playClick(); renderShop(thumbs, buyItem); refreshCoins(); show('shop'); };

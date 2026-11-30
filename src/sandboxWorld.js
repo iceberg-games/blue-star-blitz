@@ -56,7 +56,7 @@ export function buildSandboxWorld(map, { shadows = true } = {}) {
   // solid boxes from the map, grouped by material and merged
   const byMat = new Map();
   for (const [x, y, z, w, h, d, kind] of map.boxes) {
-    if (kind === 'rail' || kind === 'pillar' || kind === 'platform' || kind === 'steel' || kind === 'motor') continue;   // machines build their own detailed meshes
+    if (kind === 'rail' || kind === 'pillar' || kind === 'platform' || kind === 'steel' || kind === 'motor' || kind === 'stabbase' || kind === 'conveyor' || kind === 'cage') continue;   // machines build their own detailed meshes
     if (kind === 'barrel') { const b = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, h, 16), mats.barrel); b.position.set(x, y, z); b.castShadow = shadows; b.receiveShadow = true; group.add(b); const ring = new THREE.Mesh(new THREE.TorusGeometry(w / 2, 0.03, 6, 20), mats.steel); ring.rotation.x = Math.PI / 2; ring.position.set(x, y + h * 0.25, z); group.add(ring); continue; }
     (byMat.get(kind) || byMat.set(kind, []).get(kind)).push(box(w, h, d, x, y, z, kind === 'crate' ? w : 2.5));
   }

@@ -14,7 +14,9 @@ async function run(mobile) {
   await e(() => { window.__game.enterSandbox(); window.__game.step(10); });
   const st = await e(() => { const g = window.__game; return { view: g.local.view, map: g.snap?.map || null, dummies: g.sandbox.dummies.length, hud: !document.getElementById('sandbox-hud').classList.contains('hidden') }; });
   ok(st.view === 'tp' && st.dummies >= 3 && st.hud, tag + 'sandbox map: third person default, dummies spawned, HUD shown', st);
-  if (mobile) { ok(await e(() => !!document.getElementById('touch-view') && !!document.getElementById('touch-crouch')), 'mobile: VIEW + CROUCH buttons'); await ctx.close(); return errs; }
+  if (mobile) { ok(await e(() => !!document.getElementById('touch-view') && !!document.getElementById('touch-crouch')), 'mobile: VIEW + CROUCH buttons');
+    const btns = await e(() => ['sb-stab', 'sb-saw', 'sb-cage', 'sb-clean', 'sb-exit'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= innerHeight; }));
+    ok(btns.every(Boolean), 'mobile: STAB RIG / BLADE SAW / MONSTER CAGE buttons fit on screen', btns); await ctx.close(); return errs; }
   // V toggles view
   await e(() => { window.__game.input.viewToggle = true; window.__game.step(2); }); ok(await e(() => window.__game.local.view) === 'fp', 'V toggles first person');
   await e(() => { window.__game.input.viewToggle = true; window.__game.step(2); });
@@ -57,6 +59,44 @@ async function run(mobile) {
     const r = { cuts: S.cuts.length, opened: S.patient.opened }; document.getElementById('sb-clean').click(); g.fx.gore = true; return r;
   });
   ok(off.cuts === 0 && !off.opened, 'gore off: scalpel makes no incisions', off);
+  // ---- new devices: STAB RIG, BLADE SAW, MONSTER CAGE ----
+  const stab = await e(() => {
+    const g = window.__game, D = g.sandbox.devices, v0 = window.__voice2 || 0; let sub = '', sub2 = '';
+    document.getElementById('sb-stab').click();
+    for (let i = 0; i < 15; i++) { g.step(15); const t = document.getElementById('subtitle').textContent; if (/Why am I up here/.test(t)) sub = t; if (/gonna do it/.test(t)) sub2 = t; }
+    const mid = { ...D.stats.stab }; const hole = !!D.active.stab?.d.av.meshes.torso.material.alphaMap;
+    g.step(30 * 3); return { ...mid, hole, voice: (window.__voice2 || 0) - v0, sub, sub2, done: !D.active.stab };
+  });
+  ok(stab.voice === 1 && stab.sub && stab.sub2, 'stab rig: Colin voice line 2 plays with subtitles', stab);
+  ok(stab.stripped && stab.stabbed && stab.hole && stab.done, 'stab rig: strips him, spike leaves a see-through chest hole, releases', stab);
+  const saw = await e(() => { const g = window.__game, D = g.sandbox.devices; document.getElementById('sb-saw').click(); g.step(30 * 12); return { ...D.stats.saw, done: !D.active.saw }; });
+  ok(saw.split && saw.cuts >= 7 && saw.done, 'blade saw: conveyor feeds him through, joints cut, waist split', saw);
+  const cage = await e(() => {
+    const g = window.__game, D = g.sandbox.devices; document.getElementById('sb-cage').click(); g.step(45);
+    const cs = { cut: !!D.cutscene, skipBtn: !document.getElementById('sb-skip').classList.contains('hidden'), hudHidden: document.body.classList.contains('cutscene') };
+    g.step(30 * 5); const mid = { ...D.stats.cage };
+    document.getElementById('sb-skip').click(); g.step(2);
+    return { ...cs, midSplit: !!mid.split, ...D.stats.cage, after: !!D.cutscene, skipGone: document.getElementById('sb-skip').classList.contains('hidden') };
+  });
+  ok(cage.cut && cage.skipBtn && cage.hudHidden, 'monster cage: cutscene camera + SKIP button', cage);
+  ok(cage.midSplit && cage.stomped && cage.eaten >= 7, 'monster cage: pulled apart at the waist, head stomped, organs eaten', cage);
+  ok(!cage.after && cage.skipGone, 'monster cage: SKIP ends the cutscene', cage);
+  const walk = await e(() => {
+    const g = window.__game, s = g.sandbox, D = s.devices, d = s.spawn(true); const c = D.constructor; void c;
+    const C = window.__game.sandbox.devices; const cx = 25, cz = -9; d.av.root.position.set(cx - 5, 0, cz); d.state = 'wander'; d.t = 0; d.goal = d.av.root.position.clone().set(cx + 0.5, 0, cz);
+    for (let i = 0; i < 40 && !C.active.cage; i++) { d.t = 0; d.goal = d.av.root.position.clone().set(cx + 0.5, 0, cz); g.step(3); }
+    const r = !!C.active.cage; C.skip(); g.step(2); return r;
+  });
+  ok(walk, 'monster cage: a soldier walking in triggers it', walk);
+  const clean = await e(() => { const g = window.__game, D = g.sandbox.devices; document.getElementById('sb-saw').click(); document.getElementById('sb-stab').click(); g.step(60); document.getElementById('sb-clean').click(); g.step(2); return { active: Object.keys(D.active), mess: g.fx.mess.size }; });
+  ok(clean.active.length === 0 && clean.mess === 0, 'Clean Up resets the new devices', clean);
+  const goff = await e(() => {
+    const g = window.__game, D = g.sandbox.devices; g.fx.gore = false;
+    document.getElementById('sb-stab').click(); document.getElementById('sb-saw').click(); document.getElementById('sb-cage').click(); g.step(30 * 3);
+    const r = { stab: { ...D.stats.stab }, saw: { ...D.stats.saw }, cage: { ...D.stats.cage }, active: Object.keys(D.active) };
+    document.getElementById('sb-clean').click(); g.fx.gore = true; return r;
+  });
+  ok(goff.stab.poof && !goff.stab.stripped && goff.saw.poof && !goff.saw.cuts && goff.cage.poof && !goff.cage.split && goff.active.length === 0, 'gore off: the new devices poof the soldier instead', goff);
   await ctx.close(); return errs;
 }
 const errs = [...await run(false), ...await run(true)];

@@ -4,6 +4,7 @@
 // lift him and stretch him until he tears in half at the waist). Gore off: poof, no tearing.
 import * as THREE from 'three';
 import { Surgery, SURG } from './surgery.js';
+import { Devices, STAB, SAW, CAGE } from './devices.js';
 import { Soldier, S as BODY } from './soldier.js';
 import { SB, MAPS } from '../shared/maps.js';
 import { rayAABB, playerBox } from '../shared/physics.js';
@@ -66,9 +67,9 @@ class Tentacle {
 }
 
 export class Sandbox {
-  constructor(scene, fx, { onSubtitle = () => {}, playVoice = () => null, sound = () => {} } = {}) {
+  constructor(scene, fx, { onSubtitle = () => {}, playVoice = () => null, playVoice2 = () => null, sound = () => {} } = {}) {
     this.scene = scene; this.fx = fx; this.group = null; this.dummies = []; this.busy = { shred: false, crush: false, tent: false }; this.n = 0; this.t = 0;
-    this.onSubtitle = onSubtitle; this.playVoice = playVoice; this.sound = sound; this.surgery = new Surgery(scene, fx, (k, p) => this.sound(k, p)); this.clip = []; this.grind = null; this.rig = null;
+    this.onSubtitle = onSubtitle; this.playVoice = playVoice; this.playVoice2 = playVoice2; this.devices = new Devices(this); this.sound = sound; this.surgery = new Surgery(scene, fx, (k, p) => this.sound(k, p)); this.clip = []; this.grind = null; this.rig = null;
   }
   get map() { return MAPS.sandbox_map; }
   // ---------------- build ----------------
@@ -163,8 +164,8 @@ export class Sandbox {
   setPress(y) { this.press.position.y = y + 0.3; const top = 5.85; this.piston.scale.y = Math.max(0.01, top - (y + 0.6)); this.piston.position.y = (top + y + 0.6) / 2; }
 
   // ---------------- lifecycle ----------------
-  enter(near = V(0, 0, 14)) { if (!this.group) { this.build(); if (this.surgery.enabled !== false) this.surgery.build(); } if (this.surgery.group) this.surgery.group.visible = true; this.group.visible = true; while (this.dummies.length < 3) this.spawn(false, near); }
-  exit() { this.resetMachines(); this.surgery.clear(); if (this.surgery.group) this.surgery.group.visible = false; for (const d of this.dummies) this.scene.remove(d.av.root); this.dummies = []; this.fx.cleanUp(); if (this.group) this.group.visible = false; }
+  enter(near = V(0, 0, 14)) { if (!this.group) { this.build(); if (this.surgery.enabled !== false) this.surgery.build(); this.devices.build(); } if (this.surgery.group) this.surgery.group.visible = true; this.group.visible = true; this.devices.group.visible = true; while (this.dummies.length < 3) this.spawn(false, near); }
+  exit() { this.resetMachines(); if (this.devices.group) this.devices.group.visible = false; this.surgery.clear(); if (this.surgery.group) this.surgery.group.visible = false; for (const d of this.dummies) this.scene.remove(d.av.root); this.dummies = []; this.fx.cleanUp(); if (this.group) this.group.visible = false; }
   free(d) { return d.state === 'idle' || d.state === 'wander'; }
   spawn(moving = false, near = null) {
     const av = new Soldier({ team: this.n++ % 2 }); const c = near || V(0, 0, 14);
@@ -175,7 +176,9 @@ export class Sandbox {
   /** true if a dummy could stand at p (inside the walls, not in a box, not near a machine). */
   clear(p, margin = 0.6) {
     if (Math.abs(p.x) > 30 || Math.abs(p.z) > 30) return false;
-    for (const b of mapAABBs(this.map)) if (p.x > b.minX - margin && p.x < b.maxX + margin && p.z > b.minZ - margin && p.z < b.maxZ + margin && b.maxY > 0.5) return false;
+    for (const b of mapAABBs(this.map)) if (p.x > b.minX - margin && p.x < b.maxX + margin && p.z > b.minZ - margin && p.z < b.maxZ + margin && b.maxY > 0.5 && b.minY < 2) return false;
+    const dz = this.devices.zoneAt(p); if (dz === 'stab' || dz === 'saw') return false;
+    if (Math.abs(p.x - STAB.x) < 2.6 && Math.abs(p.z - STAB.z) < 2.2) return false;
     if (p.distanceTo(SHRED) < 3.2 || p.distanceTo(CRUSH) < 2.4 || p.distanceTo(TENT) < 4) return false;
     return true;
   }
@@ -212,8 +215,14 @@ export class Sandbox {
   crush() { return this.feed('crush'); }
   tentacle() { return this.feed('tent'); }
   /** Put a free dummy on the surgery table (strapped down). */
+  /** New devices: STAB rig, BLADE SAW, MONSTER CAGE (src/devices.js). */
+  device(which) { if (!this.devices.group || this.devices.busy(which)) return false; const d = this.dummies.find(x => this.free(x)) || this.spawn(false); return this.devices.start(which, d); }
+  stab() { return this.device('stab'); }
+  saw() { return this.device('saw'); }
+  cage() { return this.device('cage'); }
   surg() { if (this.surgery.busy) return false; const d = this.dummies.find(x => this.free(x)) || this.spawn(false); return this.surgery.place(d); }
   resetMachines() {
+    this.devices.reset();
     if (this.grind) { this.scene.remove(this.grind.d.av.root); this.grind = null; }
     if (this.rig) { for (const o of this.rig.extra || []) o.parent?.remove(o); this.scene.remove(this.rig.d.av.root); this.rig.top && this.scene.remove(this.rig.top); this.rig = null; this.onSubtitle(null); this.rigVoice?.stop?.(); }
     this.after = null; if (this.press) this.setPress(5.2);
@@ -237,6 +246,7 @@ export class Sandbox {
     if (this.after) this.updatePress(dt);
     if (this.grind) this.updateGrind(dt);
     this.updateRig(dt);
+    if (this.devices.group) this.devices.update(dt);
   }
   updateDummy(d, dt) {
     const R = d.av.root; d.t += dt;
@@ -247,7 +257,9 @@ export class Sandbox {
       if (!d.goal) { d.av.pose(dt, { speed: 0 }); return; }
       const dir = d.goal.clone().sub(R.position).setY(0).normalize(), next = R.position.clone().addScaledVector(dir, dt * 3.2);
       if (!this.clear(next, 0.3)) { d.goal = null; d.av.pose(dt, { speed: 0 }); return; }
-      R.position.copy(next); R.rotation.set(0, Math.atan2(dir.x, dir.z), 0); d.av.pose(dt, { speed: 1, pitch: 0 }); return;
+      R.position.copy(next); R.rotation.set(0, Math.atan2(dir.x, dir.z), 0); d.av.pose(dt, { speed: 1, pitch: 0 });
+      if (this.devices.group && this.devices.zoneAt(R.position) === 'cage' && !this.devices.busy('cage')) this.devices.start('cage', d);
+      return;
     }
     if (d.state === 'held') { d.av.pose(dt, { speed: 0.9, pitch: 0, air: true }); this.flail(d.av, 1); return; }
     if (d.state === 'thrown') {
@@ -262,6 +274,7 @@ export class Sandbox {
         R.position.y = fy; R.rotation.set(0, R.rotation.y, 0);
         if (Math.abs(R.position.x - CRUSH.x) < 1.4 && Math.abs(R.position.z - CRUSH.z) < 1.4 && !this.busy.crush) return this.startPress(d);
         if (R.position.distanceTo(TENT.clone().setY(PLAT)) < 2.9 && fy > 0.3 && !this.busy.tent) return this.startRig(d);
+        const dz = this.devices.group && this.devices.zoneAt(R.position); if (dz && !this.devices.busy(dz)) return void this.devices.start(dz, d);
         const sp = d.vel.length();
         if (this.fx.gore && sp > 14) { this.fx.splatter(R.position.clone().setY(R.position.y + 0.5), d.vel.clone().setY(0.3).normalize(), 6, 1); this.sound('hit', R.position); }
         d.state = d.moving ? 'wander' : 'idle'; d.goal = null; d.t = 0;

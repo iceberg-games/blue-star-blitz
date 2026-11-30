@@ -168,7 +168,13 @@ MAPS.trenches = buildTrenches();
 // ---------- SANDBOX MAP: a walkable industrial test yard (not in the map vote). Machines (src/sandbox.js) sit at SB.*.
 // The shredder is a pit in the ground (map.holes) fenced by a guard rail too tall to jump; the crusher and the
 // tentacle rig have solid posts; a viewing deck with steps overlooks the tentacle rig.
-export const SB = { spawn: [0, 20], shred: [-15, -4], crush: [15, -4], tent: [0, -16], pit: { half: 1.7, depth: 3.2 } };
+export const SB = { spawn: [0, 20], shred: [-15, -4], crush: [15, -4], tent: [0, -16], pit: { half: 1.7, depth: 3.2 },
+  stab: [12, 24], saw: [-14, 24], cage: [25, -9], cageHalf: 3.6 };
+function cageBars() {
+  const [x, z] = SB.cage, h = SB.cageHalf, H = 4.2, t = 0.2;
+  return [[x, H / 2, z - h, 2 * h, H, t, 'cage'], [x, H / 2, z + h, 2 * h, H, t, 'cage'], [x + h, H / 2, z, t, H, 2 * h, 'cage'],
+    [x - h, H / 2, z - (h + 1.1) / 2, t, H, h - 1.1, 'cage'], [x - h, H / 2, z + (h + 1.1) / 2, t, H, h - 1.1, 'cage'], [x, H + 0.05, z, 2 * h, 0.1, 2 * h, 'cage']];
+}
 function buildSandboxMap() {
   const [sx, sz] = SB.shred, [cx, cz] = SB.crush, [tx, tz] = SB.tent, r = SB.pit.half + 0.35, rh = 1.45;
   const boxes = [
@@ -188,6 +194,10 @@ function buildSandboxMap() {
     [-6, 0.6, 8, 1.2, 1.2, 1.2, 'crate'], [-7.3, 0.6, 8.3, 1.2, 1.2, 1.2, 'crate'], [-6.6, 1.8, 8.1, 1.2, 1.2, 1.2, 'crate'],
     [7, 0.6, 9, 1.2, 1.2, 1.2, 'crate'], [22, 1.3, 14, 7, 2.6, 2.6, 'container'], [-22, 1.3, 16, 2.6, 2.6, 7, 'container2'],
     [-22, 0.5, 4, 3, 1, 0.6, 'barrier'], [22, 0.5, 4, 3, 1, 0.6, 'barrier'], [24, 1.5, -22, 4, 3, 4, 'booth'],
+    // stab rig base + pillars, blade saw conveyor bed + blade posts, monster cage bars (door gap on the west side)
+    [SB.stab[0], 0.2, SB.stab[1], 3.6, 0.4, 2.6, 'stabbase'], [SB.stab[0] - 1.6, 2.3, SB.stab[1] + 0.4, 0.3, 4.2, 0.3, 'steel'], [SB.stab[0] + 1.6, 2.3, SB.stab[1] + 0.4, 0.3, 4.2, 0.3, 'steel'],
+    [SB.saw[0], 0.45, SB.saw[1], 9, 0.9, 1.5, 'conveyor'],
+    ...cageBars(),
     [-25, 0.6, -24, 1, 1.2, 1, 'barrel'], [-23.8, 0.6, -24.5, 1, 1.2, 1, 'barrel'], [9, 0.6, -24, 1, 1.2, 1, 'barrel'],
   ];
   return {
