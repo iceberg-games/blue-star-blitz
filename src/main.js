@@ -600,7 +600,7 @@ function updateLocal(dt) {
   local.eyeH = PLAYER.eye + (PLAYER.crouchEye - PLAYER.eye) * local.crouchK; local.eyeH += (PLAYER.crawlEye - local.eyeH) * local.crawlK;
   const healing = local.healK != null, busyHands = healing || local.crutchN === 2;
   local.sprint = !local.crouch && !local.crawl && !local.crutchN && !healing && input.sprinting && m.y > 0.3 && !local.zoomed && !(local.held === 'gun' && input.firing);
-  const legs = (local.crawl ? 0.28 : local.crutchN === 1 ? (local.wounds.legL === 2 || local.wounds.legR === 2 ? 0.5 : 0.62) : local.crutchN === 2 ? 0.42 : (local.wounds.legL ? 0.6 : 1) * (local.wounds.legR ? 0.6 : 1)) * (healing ? 0.35 : 1);
+  const legs = (local.crawl ? 0.28 : local.crutchN === 1 ? (local.wounds.legL === 2 || local.wounds.legR === 2 ? 0.5 : 0.62) : local.crutchN === 2 ? 0.42 : (local.wounds.legL ? 0.6 : 1) * (local.wounds.legR ? 0.6 : 1)) * (healing ? 0.35 : 1) * (local.candyUntil > performance.now() ? 1.5 : 1);
   const heavy = Math.max(0.6, 1 - 0.22 * carryWeight());
   const base = local.sprint ? Math.max(WALK * 1.08, RUN_MAX * heavy) : WALK * (1 - 0.08 * Math.max(0, carryWeight() - 1));
   const sp = base * (local.held === 'gun' ? (w.moveMul || 1) : 1) * (local.zoomed ? 0.6 : 1) * legs * (local.crouch ? 0.45 : 1);
@@ -796,7 +796,7 @@ const sandbox = new Sandbox(scene, fx, {
   onSubtitle: setSubtitle,
   playVoice: (pos) => (voiceBuf ? sfx.playBufferAt(voiceBuf, pos, { gain: 1.4, refDistance: 6 }) : null),
   playVoice2: (pos) => { window.__voice2 = (window.__voice2 || 0) + 1; return voice2Buf ? sfx.playBufferAt(voice2Buf, pos, { gain: 1.4, refDistance: 6 }) : null; },
-  sound: (kind, pos) => { if (kind === 'clamp' || kind === 'strain') sfx.playMachine(kind); else if (kind === 'grind' && !fx.gore) sfx.playMachine('grind'); else fx.sound(kind, pos); },
+  sound: (kind, pos) => { if (kind === 'clamp' || kind === 'strain' || kind === 'saw' || kind === 'press') sfx.playMachine(kind); else if (kind === 'grind' && !fx.gore) sfx.playMachine('grind'); else fx.sound(kind, pos); },
 });
 let sandboxOn = false, sbHeld = null;
 const SURGERY_ON = !params.has('nosurgery');
@@ -817,8 +817,14 @@ function sandboxFrame(dt) {
   if (sbOrgan) { if (local.held !== 'grab') { sandbox.surgery.drop(sbOrgan, new THREE.Vector3()); sbOrgan = null; } else sandbox.surgery.carry(sbOrgan, new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), camForward()); }
   sandbox.update(dt);
   // Monster Cage cutscene: the camera is taken over (skip: button / Enter / Space / Esc)
-  const cs = sandbox.devices.cutscene;
-  if (cs) { const p = sandbox.devices.camPose(); camera.position.copy(p.pos); camera.lookAt(p.look); }
+  const mg = sandbox.mega, cs = sandbox.devices.cutscene || mg.cutscene;
+  if (cs) { const p = mg.cutscene ? mg.camPose(dt) : sandbox.devices.camPose(); camera.position.copy(p.pos); camera.lookAt(p.look); }
+  // simulation chamber: dreamy haze, then a glitch; brain candy: pink tint while the sugar rush lasts
+  const candy = local.candyUntil > performance.now();
+  const filt = mg.glitch > 0 ? `hue-rotate(${Math.floor(Math.random() * 360)}deg) saturate(${2 + Math.random() * 3}) contrast(${1.2 + Math.random()}) blur(${Math.random() < 0.5 ? 0 : 2}px)` : mg.dream ? 'blur(1.6px) saturate(1.5) sepia(0.35) brightness(1.18)' : candy ? 'hue-rotate(-25deg) saturate(1.6) brightness(1.08)' : '';
+  if (canvas.style.filter !== filt) canvas.style.filter = filt;
+  canvas.style.transform = mg.glitch > 0 && Math.random() < 0.5 * mg.glitch ? `translate(${(Math.random() - 0.5) * 30}px, ${(Math.random() - 0.5) * 8}px)` : '';
+  if (!cs && local.alive && mg.eatNear(local.p)) { sfx.playEat(); local.candyUntil = performance.now() + 10000; host.snack?.(); toast('🍬 BRAIN CANDY! Wounds mended + sugar rush: +50% speed for 10 s', 2600); }
   if (!!cs !== document.body.classList.contains('cutscene')) { document.body.classList.toggle('cutscene', !!cs); $('sb-skip').classList.toggle('hidden', !cs); }
   if (SURGERY_ON) sandbox.surgery.update(dt, { firing: input.firing && local.held === 'scalpel', scalpel: local.held === 'scalpel', eye: new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), fwd: camForward() });
 }
@@ -835,13 +841,14 @@ $('sb-tent').onclick = () => { sfx.playClick(); if (!sandbox.tentacle()) toast('
 $('sb-stab').onclick = () => { sfx.playClick(); if (!sandbox.stab()) toast('Stab rig is busy', 900); };
 $('sb-saw').onclick = () => { sfx.playClick(); if (!sandbox.saw()) toast('Blade saw is busy', 900); };
 $('sb-cage').onclick = () => { sfx.playClick(); if (!sandbox.cage()) toast('The monsters are busy', 900); };
-$('sb-skip').onclick = () => { sfx.playClick(); sandbox.devices.skip(); };
+$('sb-skip').onclick = () => { sfx.playClick(); if (sandbox.mega.cutscene) sandbox.mega.skip(); else sandbox.devices.skip(); };
+$('sb-mega').onclick = () => { sfx.playClick(); if (!sandbox.megaRun()) toast('The Mega Machine is busy', 900); };
 $('sb-clean').onclick = () => { sfx.playClick(); sbHeld = null; sbOrgan = null; sandbox.cleanUp(); setSubtitle(null); toast('All clean!', 1200); };
 $('sb-exit').onclick = () => { sfx.playClick(); exitSandbox(); };
 addEventListener('keydown', (e) => { if (e.code === 'KeyH' && mode === 'game' && e.target.tagName !== 'INPUT') useMed(); });
 addEventListener('keydown', (e) => {
   if (!sandboxOn || e.target.tagName === 'INPUT') return;
-  if (sandbox.devices.cutscene && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) { e.preventDefault(); sandbox.devices.skip(); return; }
+  if ((sandbox.devices.cutscene || sandbox.mega.cutscene) && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape')) { e.preventDefault(); if (sandbox.mega.cutscene) sandbox.mega.skip(); else sandbox.devices.skip(); return; }
   if (e.code === 'KeyB') $('sb-spawn').onclick(); else if (e.code === 'KeyN') $('sb-spawn-move').onclick(); else if (e.code === 'KeyX') $('sb-clean').onclick();
 });
 $('btn-shop').onclick = () => { sfx.unlockAudio(); sfx.playClick(); renderShop(thumbs, buyItem); refreshCoins(); show('shop'); };

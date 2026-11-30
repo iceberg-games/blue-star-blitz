@@ -107,11 +107,19 @@ export function playGore(kind, pos, { gain = 1 } = {}) {
   const b = bufs.get(url); const vol = (goreManifest.gain?.[k] ?? 1) * gain;
   if (b) playBufferAt(b, pos, { gain: vol, rate: 0.92 + Math.random() * 0.16 }); else loadSound(url).then(bb => bb && playBufferAt(bb, pos, { gain: vol }));
 }
+/** Crunchy candy bite + happy chime (not gore: plays with gore off too). */
+export function playEat() {
+  if (!ctx) return; const t = ctx.currentTime;
+  for (let i = 0; i < 4; i++) noise(t + i * 0.11, { type: 'bandpass', freq: 2400 + Math.random() * 1500, q: 1.2, peak: 0.45, decay: 0.06 });
+  tone(t + 0.5, { type: 'sine', f0: 660, f1: 990, peak: 0.25, decay: 0.25 }); tone(t + 0.68, { type: 'sine', f0: 990, f1: 1320, peak: 0.2, decay: 0.3 });
+}
 /** Machine noises (synth, not gore): clamp clank, servo strain. */
 export function playMachine(kind) {
   if (!ctx) return; const t = ctx.currentTime;
   if (kind === 'clamp') { noise(t, { freq: 1800, q: 3, peak: 0.5, decay: 0.08 }); tone(t, { type: 'square', f0: 220, f1: 90, peak: 0.2, decay: 0.12 }); }
   else if (kind === 'strain') { tone(t, { type: 'sawtooth', f0: 70, f1: 140, peak: 0.12, decay: 2.5 }); }
+  else if (kind === 'saw') { tone(t, { type: 'sawtooth', f0: 900, f1: 1300, peak: 0.08, decay: 1.0 }); }
+  else if (kind === 'press') { noise(t, { type: 'lowpass', freq: 300, q: 0.7, peak: 0.6, decay: 0.3 }); tone(t, { type: 'square', f0: 90, f1: 40, peak: 0.25, decay: 0.3 }); }
   else if (kind === 'grind') { for (let i = 0; i < 6; i++) noise(t + i * 0.12, { type: 'lowpass', freq: 600, q: 0.7, peak: 0.35, decay: 0.2 }); }
 }
 

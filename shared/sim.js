@@ -147,8 +147,8 @@ export class Sim {
     const [x, y, z] = s.p.map(Number);
     if (![x, y, z].every(Number.isFinite)) return;
     if (Math.hypot(x - pl.p.x, z - pl.p.z) > 12) return;                  // anti-teleport
-    const h = this.map.size / 2;
-    pl.p.x = Math.max(-h, Math.min(h, x)); pl.p.y = Math.max(0, Math.min(20, y)); pl.p.z = Math.max(-h, Math.min(h, z));
+    const h = this.map.size / 2, B = this.map.bounds || { minX: -h, maxX: h, minZ: -h, maxZ: h };
+    pl.p.x = Math.max(B.minX, Math.min(B.maxX, x)); pl.p.y = Math.max(0, Math.min(20, y)); pl.p.z = Math.max(B.minZ, Math.min(B.maxZ, z));
   }
   _record() { for (const p of this.players.values()) { if (!p.alive) { p.hist.length = 0; continue; } p.hist.push([this.time, p.p.x, p.p.y, p.p.z]); while (p.hist.length && p.hist[0][0] < this.time - 1) p.hist.shift(); } }
   /** Lag compensation: where was player p at sim time t (interpolated from history)? */
@@ -235,6 +235,8 @@ export class Sim {
     p.healDur = healTime(p); p.healAt = this.time + p.healDur;
     this.emit({ t: 'heal', id, dur: p.healDur }); return true;
   }
+  /** Brain candy (sandbox Mega Machine): a small heal - stops bleeding and mends wounded (not severed) limbs. */
+  snack(id) { const p = this.players.get(id); if (!p || !p.alive) return false; for (const [l, v] of Object.entries(p.wounds || {})) if (v === 1) delete p.wounds[l]; p.slices = {}; p.bleedOutAt = 0; this._mobility(p); this.emit({ t: 'snack', id }); return true; }
   _finishHeal(p) {
     p.healAt = 0; p.med = Math.max(0, (p.med || 0) - 1);
     for (const [l, v] of Object.entries(p.wounds || {})) if (v === 1) delete p.wounds[l];   // severed (2) limbs don't grow back

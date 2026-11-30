@@ -382,7 +382,7 @@ export class Soldier {
     }
     const nose = m(new THREE.ConeGeometry(0.014, 0.04, 8), this.mats.skin, 0, -0.004, 0.106); nose.rotation.x = Math.PI / 2 + 0.35;
     m(new THREE.BoxGeometry(0.036, 0.008, 0.01), lip, 0, -0.045, 0.093);
-    const hair = m(new THREE.SphereGeometry(0.104, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), dark, 0, 0.012, -0.004); hair.scale.set(0.93, 1.1, 1.04);
+    const hair = m(new THREE.SphereGeometry(0.104, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), dark, 0, 0.012, -0.004); hair.scale.set(0.93, 1.1, 1.04); this.hair = hair;
     this.allMats.push(shorts, white, iris, dark, lip);
   }
   dispose() { this.allMats.forEach(m => { if (!m.map) m.dispose(); }); }

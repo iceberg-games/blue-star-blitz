@@ -39,11 +39,12 @@ export function buildSandboxWorld(map, { shadows = true } = {}) {
     wall: M({ map: wallTex }), rail: M({ map: hazardTexture(2), roughness: 0.6, metalness: 0.3 }), motor: M({ color: '#3f6f9e', roughness: 0.5, metalness: 0.5 }),
     steel: M({ color: '#7d8794', roughness: 0.45, metalness: 0.6 }), platform: M({ color: '#3b3f45', roughness: 0.6, metalness: 0.5 }), pillar: M({ color: '#4a4f57', roughness: 0.5, metalness: 0.6 }),
     deck: M({ color: '#5b6068', roughness: 0.6, metalness: 0.5 }), crate: M({ map: crateTex }), container: M({ map: corrugated('#9e3b2a'), roughness: 0.7, metalness: 0.3 }), container2: M({ map: corrugated('#2f6d8e'), roughness: 0.7, metalness: 0.3 }),
+    glass: M({ color: '#cfeeff', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.16, depthWrite: false }),
     barrier: M({ color: '#b8b6b0' }), booth: M({ color: '#d9d4c8' }), barrel: M({ color: '#2f5f3a', roughness: 0.5, metalness: 0.4 }),
   };
   // ground with a square hole for the shredder pit
-  const S = map.size / 2 + 20, [px, pz] = SB.shred, ph = SB.pit.half;
-  const shape = new THREE.Shape([new THREE.Vector2(-S, -S), new THREE.Vector2(S, -S), new THREE.Vector2(S, S), new THREE.Vector2(-S, S)]);
+  const S = map.size / 2 + 20, [px, pz] = SB.shred, ph = SB.pit.half, X1 = (map.bounds?.maxX ?? map.size / 2) + 20;
+  const shape = new THREE.Shape([new THREE.Vector2(-S, -S), new THREE.Vector2(X1, -S), new THREE.Vector2(X1, S), new THREE.Vector2(-S, S)]);
   shape.holes.push(new THREE.Path([new THREE.Vector2(px - ph, -pz - ph), new THREE.Vector2(px - ph, -pz + ph), new THREE.Vector2(px + ph, -pz + ph), new THREE.Vector2(px + ph, -pz - ph)]));
   const gg = new THREE.ShapeGeometry(shape); const uv = gg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 4, uv.getY(i) / 4);
   concrete.repeat.set(1, 1);
@@ -56,11 +57,11 @@ export function buildSandboxWorld(map, { shadows = true } = {}) {
   // solid boxes from the map, grouped by material and merged
   const byMat = new Map();
   for (const [x, y, z, w, h, d, kind] of map.boxes) {
-    if (kind === 'rail' || kind === 'pillar' || kind === 'platform' || kind === 'steel' || kind === 'motor' || kind === 'stabbase' || kind === 'conveyor' || kind === 'cage') continue;   // machines build their own detailed meshes
+    if (kind === 'rail' || kind === 'pillar' || kind === 'platform' || kind === 'steel' || kind === 'motor' || kind === 'stabbase' || kind === 'conveyor' || kind === 'cage' || kind === 'belt') continue;   // machines build their own detailed meshes
     if (kind === 'barrel') { const b = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, h, 16), mats.barrel); b.position.set(x, y, z); b.castShadow = shadows; b.receiveShadow = true; group.add(b); const ring = new THREE.Mesh(new THREE.TorusGeometry(w / 2, 0.03, 6, 20), mats.steel); ring.rotation.x = Math.PI / 2; ring.position.set(x, y + h * 0.25, z); group.add(ring); continue; }
     (byMat.get(kind) || byMat.set(kind, []).get(kind)).push(box(w, h, d, x, y, z, kind === 'crate' ? w : 2.5));
   }
-  for (const [kind, geos] of byMat) { const m = new THREE.Mesh(mergeGeometries(geos), mats[kind] || mats.wall); m.castShadow = shadows; m.receiveShadow = true; group.add(m); }
+  for (const [kind, geos] of byMat) { const m = new THREE.Mesh(mergeGeometries(geos), mats[kind] || mats.wall); m.castShadow = shadows && kind !== 'glass'; m.receiveShadow = kind !== 'glass'; if (kind === 'glass') m.renderOrder = 2; group.add(m); }
   // booth window + door, deck railings
   const glass = M({ color: '#9fc6e0', roughness: 0.1, metalness: 0.6, emissive: '#1a2a35' });
   const win = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1), glass); win.position.set(24, 2, -19.99); group.add(win);
@@ -68,7 +69,7 @@ export function buildSandboxWorld(map, { shadows = true } = {}) {
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 4, 6), mats.steel); top.rotation.z = Math.PI / 2; top.position.set(-10, 2.8, -20); group.add(top);
   // lamp posts
   const lampMat = M({ color: '#fff6d8', emissive: '#ffe9b0', emissiveIntensity: 1.5 });
-  for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28], [0, -28]]) {
+  for (const [x, z] of [[-28, -28], [28, -28], [-28, 28], [28, 28], [0, -28], [60, -28], [92, -28], [60, 28], [92, 28]]) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 7, 8), mats.steel); pole.position.set(x, 3.5, z); pole.castShadow = shadows; group.add(pole);
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.18, 0.4), lampMat); head.position.set(x, 7, z); group.add(head);
   }
@@ -81,10 +82,11 @@ export function buildSandboxWorld(map, { shadows = true } = {}) {
   };
   sign('⚠ DANGER ZONE', 0, 4.5, -31.4);
   sign('TEST YARD 7', 0, 4.5, 31.4, Math.PI);
+  sign('MEGA MACHINE ▶', 31.9, 5.2, 0, -Math.PI / 2); sign('◀ SANDBOX', 33.1, 5.2, 0, Math.PI / 2);
   // lighting: warm sun + sky fill
   const hemi = new THREE.HemisphereLight('#dfe8f2', '#6d6a64', 1.0); group.add(hemi);
-  const sun = new THREE.DirectionalLight(map.light, 1.7); sun.position.set(-20, 40, 22);
-  if (shadows) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 120 }); sun.shadow.bias = -0.0005; }
+  const sun = new THREE.DirectionalLight(map.light, 1.7); sun.position.set(12, 40, 22); sun.target.position.set(32, 0, 0);
+  if (shadows) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 180 }); sun.shadow.bias = -0.0005; }
   group.add(sun, sun.target);
   return { group, map, sky: new THREE.Color(map.sky), fog: new THREE.Fog(map.fog, 50, 140) };
 }

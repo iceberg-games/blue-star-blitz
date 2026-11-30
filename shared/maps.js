@@ -169,16 +169,52 @@ MAPS.trenches = buildTrenches();
 // The shredder is a pit in the ground (map.holes) fenced by a guard rail too tall to jump; the crusher and the
 // tentacle rig have solid posts; a viewing deck with steps overlooks the tentacle rig.
 export const SB = { spawn: [0, 20], shred: [-15, -4], crush: [15, -4], tent: [0, -16], pit: { half: 1.7, depth: 3.2 },
-  stab: [12, 24], saw: [-14, 24], cage: [25, -9], cageHalf: 3.6 };
+  stab: [12, 24], saw: [-14, 24], cage: [25, -9], cageHalf: 3.6,
+  // MEGA MACHINE zone: a second 64x64 yard east of the sandbox (x 32..96), reached through a gate in the east wall
+  mega: { x0: 32, x1: 96, gate: 3.2, load: [35, -20], path: [[38, -20], [88, -20], [88, 0], [40, 0], [40, 20], [88, 20]],
+    // 10 glass chambers: [cx, cz, axis, length, width, height, s] (s = hip distance along the path where the body stops)
+    ch: [[48, -20, 'x', 7, 4.4, 3.6, 10], [62, -20, 'x', 7, 4.4, 3.6, 24], [76, -20, 'x', 7, 4.4, 3.6, 38], [88, -10, 'z', 7, 4.4, 3.6, 60],
+      [78, 0, 'x', 7, 4.4, 3.6, 80], [64, 0, 'x', 7, 4.4, 3.6, 94], [50, 0, 'x', 7, 4.4, 3.6, 108], [40, 10, 'z', 7, 4.4, 3.6, 128],
+      [54, 20, 'x', 7, 4.4, 3.8, 152], [72, 20, 'x', 9, 6, 4.6, 170]],
+    candy: [72, 25] } };
 function cageBars() {
   const [x, z] = SB.cage, h = SB.cageHalf, H = 4.2, t = 0.2;
   return [[x, H / 2, z - h, 2 * h, H, t, 'cage'], [x, H / 2, z + h, 2 * h, H, t, 'cage'], [x + h, H / 2, z, t, H, 2 * h, 'cage'],
     [x - h, H / 2, z - (h + 1.1) / 2, t, H, h - 1.1, 'cage'], [x - h, H / 2, z + (h + 1.1) / 2, t, H, h - 1.1, 'cage'], [x, H + 0.05, z, 2 * h, 0.1, 2 * h, 'cage']];
 }
+/** Mega machine zone walls, conveyor beds and the glass chamber walls (thin boxes so blood decals stick to them). */
+function megaBoxes() {
+  const M = SB.mega, h = 6, b = [];
+  const zx = (M.x0 + M.x1) / 2, L = M.x1 - M.x0;
+  b.push([zx, h / 2, -32.5, L + 2, h, 1, 'wall'], [zx, h / 2, 32.5, L + 2, h, 1, 'wall'], [M.x1 + 0.5, h / 2, 0, 1, h, 64, 'wall']);
+  for (let i = 0; i < M.path.length - 1; i++) {
+    const [ax, az] = M.path[i], [bx, bz] = M.path[i + 1], cx = (ax + bx) / 2, cz = (az + bz) / 2, along = Math.abs(bx - ax) > 0.1;
+    b.push([cx, 0.45, cz, along ? Math.abs(bx - ax) + 1.6 : 1.6, 0.9, along ? 1.6 : Math.abs(bz - az) + 1.6, 'belt']);
+  }
+  b.push([M.path[0][0] - 0.6, 0.45, M.path[0][1], 1.6, 0.9, 2.4, 'belt']);   // loading deck at the start of the line
+  for (const [cx, cz, ax, len, w, H] of M.ch) {
+    const t = 0.08, X = ax === 'x', lw = X ? len : w, ld = X ? w : len;
+    // long sides
+    if (X) b.push([cx, H / 2, cz - w / 2, len, H, t, 'glass'], [cx, H / 2, cz + w / 2, len, H, t, 'glass']);
+    else b.push([cx - w / 2, H / 2, cz, t, H, len, 'glass'], [cx + w / 2, H / 2, cz, t, H, len, 'glass']);
+    // end walls: lintel above the belt opening, glass panes beside it
+    for (const e of [-1, 1]) {
+      const ex = X ? cx + e * len / 2 : cx, ez = X ? cz : cz + e * len / 2, side = (w - 2.2) / 2;
+      b.push([ex, (H + 2.3) / 2, ez, X ? t : w, H - 2.3, X ? w : t, 'glass']);
+      for (const s2 of [-1, 1]) b.push([X ? ex : ex + s2 * (1.1 + side / 2), 1.15, X ? ez + s2 * (1.1 + side / 2) : ez, X ? t : side, 2.3, X ? side : t, 'glass']);
+    }
+    b.push([cx, H + 0.04, cz, lw, 0.08, ld, 'glass']);   // roof
+  }
+  return b;
+}
 function buildSandboxMap() {
   const [sx, sz] = SB.shred, [cx, cz] = SB.crush, [tx, tz] = SB.tent, r = SB.pit.half + 0.35, rh = 1.45;
+  const g = SB.mega.gate;
   const boxes = [
-    ...walls(64, 6, 'wall'),
+    ...walls(64, 6, 'wall').slice(0, 3),
+    // east wall with the gate to the MEGA MACHINE zone
+    [32.5, 3, -(32 + g) / 2, 1, 6, 32 - g, 'wall'], [32.5, 3, (32 + g) / 2, 1, 6, 32 - g, 'wall'], [32.5, 5.4, 0, 1, 1.2, 2 * g, 'wall'],
+    ...megaBoxes(),
     // shredder guard rail (4 sides) + motor housing on the west side
     [sx, rh / 2, sz - r, 2 * r + 0.2, rh, 0.2, 'rail'], [sx, rh / 2, sz + r, 2 * r + 0.2, rh, 0.2, 'rail'],
     [sx - r, rh / 2, sz, 0.2, rh, 2 * r, 'rail'], [sx + r, rh / 2, sz, 0.2, rh, 2 * r, 'rail'],
@@ -201,7 +237,7 @@ function buildSandboxMap() {
     [-25, 0.6, -24, 1, 1.2, 1, 'barrel'], [-23.8, 0.6, -24.5, 1, 1.2, 1, 'barrel'], [9, 0.6, -24, 1, 1.2, 1, 'barrel'],
   ];
   return {
-    id: 'sandbox_map', name: 'Sandbox', blurb: 'Machine test yard', size: 64, custom: 'sandboxmap',
+    id: 'sandbox_map', name: 'Sandbox', blurb: 'Machine test yard', size: 64, custom: 'sandboxmap', bounds: { minX: -32, maxX: 96, minZ: -32, maxZ: 32 },
     sky: '#aebdcc', fog: '#c4ced8', ground: '#8d9196', light: '#fff4e6',
     boxes, holes: [[sx, sz, SB.pit.half, SB.pit.half, SB.pit.depth]],
     spawns: [SB.spawn], coinSpots: [], coins: [],

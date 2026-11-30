@@ -19,6 +19,7 @@ export class LocalHost {
   melee(o, d) { this.sim.melee('me', o, d); }
   fall(h) { this.sim.fall('me', h); }
   heal() { return this.sim.heal('me'); }
+  snack() { return this.sim.snack('me'); }
   grenade(o, v) { this.sim.grenade('me', o, v); }
   vote(m) { this.sim.vote('me', m); }
   setLook(l) { this.sim.setLook('me', l); }
