@@ -44,7 +44,7 @@ function applySettings() {
   quality = s.quality === 'auto' ? (MOBILE ? 'low' : 'high') : s.quality;
   if (params.get('quality')) quality = params.get('quality');   // test / perf override
   renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'low' ? 1 : 2));
-  renderer.shadowMap.enabled = quality !== 'low';
+  renderer.shadowMap.enabled = quality !== 'low'; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   sfx.setVolume(s.volume); fx.gore = s.gore !== false;
   $('fps').classList.toggle('hidden', !s.showFps);
   resize();
@@ -129,7 +129,7 @@ const coinMeshes = new Map();
 const nadeMeshes = new Map();
 const local = { p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, push: { x: 0, z: 0 }, yaw: 0, pitch: 0, seq: -1, alive: false, grounded: true,
   weapon: 'pistol', lastShot: -9, spin: 0, kick: 0, recoil: 0, zoomed: false, now: 0, deathUntil: 0,
-  view: params.get('view') === 'tp' ? 'tp' : 'fp', held: 'gun', slot: 0, guns: [], wounds: {}, nades: 2, sprint: false, speedNow: 0, lastMelee: -9, lastNade: -9 };
+  view: params.get('view') === 'tp' ? 'tp' : 'fp', held: 'gun', slot: 0, guns: [], wounds: {}, nades: 2, sprint: false, speedNow: 0, lastMelee: -9, lastNade: -9, eyeH: PLAYER.eye, crouch: false, crouchK: 0, airTop: null };
 
 function nameTag(name, color = '#fff') {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
@@ -297,11 +297,12 @@ function handleEvent(e) {
     const limb = LIMB_OF[e.z], a = avatars.get(e.v), dir = new THREE.Vector3(...(e.dir || [0, 0, 1]));
     if (a) {
       a.av.disabled[limb] = true;
-      if (fx.gore) { if (e.t === 'sever') fx.damageSoldier(a.av, e.z, dir); else fx.woundMark(a.av, e.z, e.dir || [0, 0, 1]); }
+      if (e.fall) {} else if (fx.gore) { if (e.t === 'sever') fx.damageSoldier(a.av, e.z, dir); else fx.woundMark(a.av, e.z, e.dir || [0, 0, 1]); }
       else fx.poof?.(a.av.root.position.clone().setY(a.av.root.position.y + 1.2));
     }
     if (e.v === me) {
       local.wounds[limb] = e.t === 'sever' ? 2 : 1; sfx.playHit(); flashPain(e.t === 'sever' ? 1 : 0.6);
+      if (e.fall) toast(`${limb === 'legL' ? 'Left' : 'Right'} leg broken in the fall: limping`, 2400);
       const part = { armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' }[limb];
       if (limb.startsWith('arm')) { dropExtraGun(); toast(`${part} ${e.t === 'sever' ? 'blown off' : 'hit'}: you can only carry one item now`, 2600); }
       else toast(`${part} ${e.t === 'sever' ? 'blown off' : 'hit'}: you're limping`, 2200);
@@ -440,10 +441,10 @@ function dropExtraGun() {
 function grabAction() {
   if (sandboxOn) {                                   // sandbox: pick up / throw soldier dummies
     if (sbHeld) { const v = camForward().multiplyScalar(17).add(new THREE.Vector3(local.v.x * 0.6, 4, local.v.z * 0.6)); sandbox.throwIt(sbHeld, v); sbHeld = null; sfx.playClick(); return; }
-    sbHeld = sandbox.grabNear(new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye, local.p.z), camForward());
+    sbHeld = sandbox.grabNear(new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), camForward());
     if (sbHeld) { sfx.playClick(); toast('Click again to throw · Q/1-5 to drop', 1400); return; }
   }
-  const eye = new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye, local.p.z), f = camForward();
+  const eye = new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), f = camForward();
   let best = null, bd = 3.8;
   for (const d of dropped) { const to = d.g.position.clone().sub(eye), dist = to.length(); if (dist < bd && to.normalize().dot(f) > 0.55) { bd = dist; best = d; } }
   if (!best) { toast('Nothing to grab here', 900); return; }
@@ -456,13 +457,13 @@ function grabAction() {
 }
 function knifeAction() {
   if (local.now - local.lastMelee < 0.45) return; local.lastMelee = local.now;
-  const eye = [local.p.x, local.p.y + PLAYER.eye, local.p.z]; host.melee?.(eye, camForward().toArray());
+  const eye = [local.p.x, local.p.y + local.eyeH, local.p.z]; host.melee?.(eye, camForward().toArray());
   if (sandboxOn) sandbox.melee(new THREE.Vector3(...eye), camForward());
   vm.slash(); const me = avatars.get(host.myId); if (me) me.swingT = 0.35; sfx.playShot('pistol', 40);
 }
 function throwNade() {
   if (local.nades <= 0 || local.now - local.lastNade < 1) return; local.lastNade = local.now;
-  const f = camForward(), o = new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye - 0.1, local.p.z).addScaledVector(f, 0.6);
+  const f = camForward(), o = new THREE.Vector3(local.p.x, local.p.y + local.eyeH - 0.1, local.p.z).addScaledVector(f, 0.6);
   const v = f.clone().multiplyScalar(15).add(new THREE.Vector3(local.v.x * 0.5, 4.5, local.v.z * 0.5));
   host.grenade?.(o.toArray(), v.toArray()); vm.toss(); local.nades--; sfx.playClick();
   if (local.held === 'nade' && local.nades <= 0) setTimeout(() => selectSlot(0, true), 400);
@@ -496,7 +497,7 @@ function tryShoot(dt) {
   if (local.now - local.lastShot < w.rate) return;
   if (w.spinUp && local.spin < w.spinUp) return;
   local.lastShot = local.now;
-  const eye = [local.p.x, local.p.y + PLAYER.eye, local.p.z];
+  const eye = [local.p.x, local.p.y + local.eyeH, local.p.z];
   const target = aimPoint(w.range * 1.5);
   let d = [target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]]; const L = Math.hypot(...d) || 1; d = d.map(x => x / L);
   const oneHand = local.wounds.armL || local.wounds.armR;
@@ -545,18 +546,24 @@ function updateLocal(dt) {
   if (input.nade) { input.nade = false; throwNade(); }
   // movement: walk, or sprint (Shift / RUN). Run speed and gait depend on how many / how heavy the carried guns are; leg wounds limp.
   const m = input.readMove();
-  local.sprint = input.sprinting && m.y > 0.3 && !local.zoomed && !(local.held === 'gun' && input.firing);
+  local.crouch = input.crouching && local.grounded || (local.crouch && input.crouching);
+  local.crouchK += ((local.crouch ? 1 : 0) - local.crouchK) * Math.min(1, dt * 12);
+  local.eyeH = PLAYER.eye + (PLAYER.crouchEye - PLAYER.eye) * local.crouchK;
+  local.sprint = !local.crouch && input.sprinting && m.y > 0.3 && !local.zoomed && !(local.held === 'gun' && input.firing);
   const legs = (local.wounds.legL === 2 ? 0.35 : local.wounds.legL ? 0.6 : 1) * (local.wounds.legR === 2 ? 0.35 : local.wounds.legR ? 0.6 : 1);
   const heavy = Math.max(0.6, 1 - 0.22 * carryWeight());
   const base = local.sprint ? Math.max(WALK * 1.08, RUN_MAX * heavy) : WALK * (1 - 0.08 * Math.max(0, carryWeight() - 1));
-  const sp = base * (local.held === 'gun' ? (w.moveMul || 1) : 1) * (local.zoomed ? 0.6 : 1) * legs;
+  const sp = base * (local.held === 'gun' ? (w.moveMul || 1) : 1) * (local.zoomed ? 0.6 : 1) * legs * (local.crouch ? 0.45 : 1);
   const fx_ = -Math.sin(local.yaw), fz = -Math.cos(local.yaw), rx = Math.cos(local.yaw), rz = -Math.sin(local.yaw);
   local.v.x = (fx_ * m.y + rx * m.x) * sp + local.push.x; local.v.z = (fz * m.y + rz * m.x) * sp + local.push.z;
   local.push.x *= Math.max(0, 1 - dt * 6); local.push.z *= Math.max(0, 1 - dt * 6);
   if (input.wantsJump() && local.grounded) local.v.y = PLAYER.jump;
   local.grounded = moveBody(MAPS[worldId], local.p, local.v, dt);
+  // fall damage: track the highest point while airborne, report the drop on landing (server decides the injury)
+  if (!local.grounded) local.airTop = Math.max(local.airTop ?? local.p.y, local.p.y);
+  else if (local.airTop != null) { const h = local.airTop - local.p.y; local.airTop = null; if (h > 4.5) { host.fall?.(h); sfx.playHit(); flashPain(Math.min(1, h / 9)); } }
   local.moving = Math.hypot(m.x, m.y); local.speedNow = local.moving * sp;
-  host.sendState({ p: [local.p.x, local.p.y, local.p.z], yaw: local.yaw, pitch: local.pitch, w: local.weapon, seq: local.seq, h: local.held, sec: otherGun() });
+  host.sendState({ p: [local.p.x, local.p.y, local.p.z], yaw: local.yaw, pitch: local.pitch, w: local.weapon, seq: local.seq, h: local.held, sec: otherGun(), cr: local.crouch ? 1 : 0 });
   if (local.held === 'gun') { if (!local.sprint) tryShoot(dt); else { input.takeFirePressed(); if (local.spin) { local.spin = 0; sfx.minigunMotor(0); } } }
   else {
     if (local.spin) { local.spin = 0; sfx.minigunMotor(0); }
@@ -569,7 +576,7 @@ function updateCamera(dt) {
   const targetFov = local.zoomed ? 70 / w.zoom : 70;
   camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 18); camera.updateProjectionMatrix();
   _e.set(local.pitch + local.kick * 0.015, local.yaw, 0); camera.quaternion.setFromEuler(_e);
-  const eye = new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye, local.p.z);
+  const eye = new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z);
   if (!local.alive) {
     // spectate where we fell
     const back = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion).multiplyScalar(6);
@@ -599,7 +606,7 @@ function updateAvatars(dt) {
     const a = ensureAvatar({ ...meSnap, w: local.weapon, h: local.held === 'gun' ? undefined : local.held, sc: otherGun(), gn: local.nades, wd: local.wounds });
     a.av.root.position.set(local.p.x, local.p.y, local.p.z); a.av.root.rotation.y = local.yaw + Math.PI;
     a.av.root.visible = !local.zoomed && local.view !== 'fp';
-    a.av.pose(dt, { speed: gait(local.speedNow || 0), pitch: local.pitch, air: !local.grounded, kick: local.kick });
+    a.av.pose(dt, { speed: gait(local.speedNow || 0), pitch: local.pitch, air: !local.grounded, kick: local.kick, crouch: local.crouchK });
     knifeSwing(a, dt);
     if (a.av.gun?.userData.spinner) a.av.gun.userData.spinner.rotation.z += dt * 40 * (local.spin / (WEAPONS[local.weapon].spinUp || 1));
     blink(a, meSnap.pr);
@@ -612,7 +619,8 @@ function updateAvatars(dt) {
     const sp = Math.hypot(r.position.x - prev.x, r.position.z - prev.z) / Math.max(dt, 1e-3);
     a.speed += (gait(Math.min(RUN_MAX, sp)) - a.speed) * Math.min(1, dt * 8);
     a.kick = Math.max(0, (a.kick || 0) - dt * 7);
-    a.av.pose(dt, { speed: a.speed, pitch: s.pt, air: s.y > 0.05 && Math.abs(r.position.y - prev.y) > 0.001, kick: a.kick });
+    a.crK = (a.crK || 0) + ((s.cr ? 1 : 0) - (a.crK || 0)) * Math.min(1, dt * 10);
+    a.av.pose(dt, { speed: a.speed, pitch: s.pt, air: s.y > 0.05 && Math.abs(r.position.y - prev.y) > 0.001, kick: a.kick, crouch: a.crK });
     knifeSwing(a, dt);
     if (a.bl && fx.gore) { a.dripT = (a.dripT || 0) - dt; if (a.dripT <= 0) { a.dripT = 0.28; fx.drip(r.position.x + (Math.random() - 0.5) * 0.4, fx.floorY(r.position.x, r.position.y + 1, r.position.z), r.position.z + (Math.random() - 0.5) * 0.4, 0.06 + Math.random() * 0.12); } }
     if (a.av.gun?.userData.spinner) a.av.gun.userData.spinner.rotation.z += dt * 30;
@@ -680,6 +688,11 @@ function frame() {
   local.now += dt;
   if (mode !== 'game') vm.group.visible = false;
   if (mode === 'menu') menuFrame(dt);
+  world?.update?.(dt, camera.position);
+  // rain ambience on the trench map: open sky = full hiss, anything overhead (bunker/roof) = muffled
+  if (world?.rain && mode === 'game') { const c = camera.position, cov = rayWorld(MAPS[worldId], [c.x, c.y, c.z], [0, 1, 0], 12) < 12; sfx.setRain(1, cov); window.__rain = { covered: cov, ...(sfx.rainState() || {}) }; }
+  else sfx.setRain(0);
+  if (mode === 'menu') {}
   else if (host) {
     const { snaps, events } = host.update(dt);
     for (const e of events) handleEvent(e);    // events first: a kill must ragdoll the body before the snapshot drops it
@@ -737,7 +750,7 @@ function exitSandbox() { leaveGame(); }
 function sandboxFrame(dt) {
   if (sbHeld) {
     if (local.held !== 'grab' || !local.alive) { sandbox.drop(sbHeld); sbHeld = null; }
-    else sandbox.carry(sbHeld, new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye, local.p.z), camForward(), local.yaw, dt);
+    else sandbox.carry(sbHeld, new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), camForward(), local.yaw, dt);
   }
   sandbox.update(dt);
 }
@@ -777,9 +790,9 @@ window.__game = {
   aimAtNearest() {
     if (!snap) return null;
     let best = null, bd = Infinity;
-    for (const [id, a] of avatars) { if (id === host.myId) continue; const tp = a.av.root.position; if (!los(MAPS[worldId], [local.p.x, local.p.y + PLAYER.eye, local.p.z], [tp.x, tp.y + 1.5, tp.z])) continue; const d = a.av.root.position.distanceTo(new THREE.Vector3(local.p.x, local.p.y, local.p.z)); if (d < bd) { bd = d; best = [id, a]; } }
+    for (const [id, a] of avatars) { if (id === host.myId) continue; const tp = a.av.root.position; if (!los(MAPS[worldId], [local.p.x, local.p.y + local.eyeH, local.p.z], [tp.x, tp.y + 1.5, tp.z])) continue; const d = a.av.root.position.distanceTo(new THREE.Vector3(local.p.x, local.p.y, local.p.z)); if (d < bd) { bd = d; best = [id, a]; } }
     if (!best) return null;
-    const t = best[1].av.root.position, eye = new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye, local.p.z);
+    const t = best[1].av.root.position, eye = new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z);
     local.yaw = Math.atan2(-(t.x - eye.x), -(t.z - eye.z)); local.pitch = Math.atan2(t.y + (this.aimY ?? 1.4) - eye.y, Math.hypot(t.x - eye.x, t.z - eye.z));
     // the crosshair is the over-the-shoulder camera's center: refine so the camera ray passes through the target
     for (let i = 0; i < 4; i++) { local.kick = 0; updateCamera(1); const c = camera.position; local.yaw = Math.atan2(-(t.x - c.x), -(t.z - c.z)); local.pitch = Math.atan2(t.y + (this.aimY ?? 1.4) - c.y, Math.hypot(t.x - c.x, t.z - c.z)); }

@@ -1,7 +1,7 @@
 // Tiny AABB physics + ray tests shared by client and server.
 import { mapAABBs } from './maps.js';
 
-export const PLAYER = { radius: 0.55, height: 2.62, eye: 2.3, speed: 6.2, jump: 7.6, gravity: 22, stepUp: 0.55 };
+export const PLAYER = { radius: 0.55, height: 2.62, eye: 2.3, crouchHeight: 1.72, crouchEye: 1.45, speed: 6.2, jump: 7.6, gravity: 22, stepUp: 0.55 };
 
 /** Move a player (feet position p {x,y,z}, velocity v) by dt with collisions. Mutates p, v. Returns grounded. */
 export function moveBody(map, p, v, dt) {
@@ -61,9 +61,9 @@ export function rayWorld(map, o, d, maxT) {
 }
 
 /** Player hitbox AABB from feet position. */
-export function playerBox(p) {
+export function playerBox(p, crouch = false) {
   const r = 0.5;
-  return { minX: p.x - r, maxX: p.x + r, minY: p.y, maxY: p.y + PLAYER.height, minZ: p.z - r, maxZ: p.z + r };
+  return { minX: p.x - r, maxX: p.x + r, minY: p.y, maxY: p.y + (crouch ? PLAYER.crouchHeight : PLAYER.height), minZ: p.z - r, maxZ: p.z + r };
 }
 
 /** Line of sight between two points (arrays). */

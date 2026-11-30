@@ -42,6 +42,7 @@ export class Input {
   }
   takeLook() { const l = { ...this.look }; this.look.dx = this.look.dy = 0; return l; }
   get sprinting() { return this.sprintToggle || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'); }
+  get crouching() { return this.crouchToggle || this.keys.has('ControlLeft') || this.keys.has('ControlRight') || this.keys.has('KeyC'); }
   wantsJump() { const j = this.jump || this.keys.has('Space'); this.jump = false; return j; }
   takeFirePressed() { const f = this.firePressed; this.firePressed = false; return f; }
   showTouch(on, { sniper = false } = {}) { if (this.touchEl) { this.touchEl.classList.toggle('hidden', !on); this.zoomBtn.classList.toggle('hidden', !sniper); } }
@@ -55,7 +56,8 @@ export class Input {
       <button class="tbtn tjump" id="touch-jump">JUMP</button>
       <button class="tbtn tswap" id="touch-swap">RUN</button>
       <button class="tbtn tboard" id="touch-board">☰</button>
-      <button class="tbtn tview" id="touch-view">VIEW</button>`;
+      <button class="tbtn tview" id="touch-view">VIEW</button>
+      <button class="tbtn tcrouch" id="touch-crouch">CROUCH</button>`;
     document.body.append(ui); this.touchEl = ui; this.zoomBtn = ui.querySelector('#touch-zoom');
     const stick = ui.querySelector('#touch-stick'), knob = stick.firstElementChild;
     let stickId = null;
@@ -85,6 +87,7 @@ export class Input {
     this.zoomBtn.addEventListener('pointerdown', (e) => { this.zoom = !this.zoom; this.zoomBtn.classList.toggle('on', this.zoom); e.preventDefault(); });
     ui.querySelector('#touch-jump').addEventListener('pointerdown', (e) => { this.jump = true; e.preventDefault(); });
     const run = ui.querySelector('#touch-swap'); run.addEventListener('pointerdown', (e) => { this.sprintToggle = !this.sprintToggle; run.classList.toggle('on', this.sprintToggle); e.preventDefault(); });
+    const cr = ui.querySelector('#touch-crouch'); cr.addEventListener('pointerdown', (e) => { this.crouchToggle = !this.crouchToggle; cr.classList.toggle('on', this.crouchToggle); e.preventDefault(); });
     ui.querySelector('#touch-view').addEventListener('pointerdown', (e) => { this.viewToggle = true; e.preventDefault(); });
     const board = ui.querySelector('#touch-board');
     board.addEventListener('pointerdown', (e) => { this.scoreboard = !this.scoreboard; e.preventDefault(); });

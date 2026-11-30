@@ -180,3 +180,6 @@ label.check { justify-content: flex-start; }
 #btn-play small { display: block; font-size: 13px; opacity: .8; }
 .tview { left: 110px; top: max(8px, env(safe-area-inset-top)); width: 52px; height: 40px; border-radius: 12px; background: rgba(14,22,48,.6); font-size: 12px; }
 @media (max-width: 900px), (pointer: coarse) { #sandbox-hud { width: 118px; right: 6px; top: 56px; gap: 4px; } #sandbox-hud .big { font-size: 11px; padding: 6px 4px; } #sandbox-hud .sb-tip, #sandbox-hud .sb-title { display: none; } #subtitle { font-size: 17px; bottom: 150px; } }
+
+.tcrouch { right: 104px; bottom: calc(150px + env(safe-area-inset-bottom)); width: 70px; height: 52px; border-radius: 14px; font-size: 12px; }
+.tcrouch.on { background: rgba(80,140,255,.75); }

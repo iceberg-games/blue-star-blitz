@@ -165,8 +165,14 @@ export class BotBrain {
       if (this.stuckT > 0.6) { if (me.grounded) me.v.y = PLAYER.jump; if (this.stuckT > 1.4) { this.path = null; this.goal = null; this.goTo(...randomCell(sim.map)); this.stuckT = 0; } }
     }
     this.lastPos = [me.p.x, me.p.z];
+    // cover: in trench fights, duck below the parapet between bursts, then pop up to shoot; crouched = slow, no fire
+    if (fighting && sim.map?.custom === 'trenches') {
+      if (sim.time >= (this.coverUntil || 0)) { this.ducked = !this.ducked; this.coverUntil = sim.time + (this.ducked ? rand(0.7, 1.5) : rand(1.6, 3)); }
+    } else this.ducked = false;
+    me.crouch = !!this.ducked;
+    if (me.crouch) { me.v.x *= 0.45; me.v.z *= 0.45; }
     // shooting
-    if (fighting && sim.time >= this.reactAt) {
+    if (fighting && !this.ducked && sim.time >= this.reactAt) {
       const aimOff = Math.abs(wrap(this.wantYaw - me.yaw));
       if (w.spinUp) this.spin = Math.min(w.spinUp, this.spin + dt); 
       const ready = sim.time - me.lastShot >= w.rate * rand(1, 1.25) && (!w.spinUp || this.spin >= w.spinUp);

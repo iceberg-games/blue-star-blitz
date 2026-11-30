@@ -21,7 +21,7 @@ export const HEAD_Y = 2.0;   // hits above this height (from the feet) are heads
 /** Stylized hit zones (synced in kill events): top | head | armL | armR | legL | legR | body */
 export function hitZone(victim, pos, hit) {
   // soldier proportions (game units, 2.62 tall): head top ~2.58, neck ~2.17, shoulders ~2.15, hips ~1.38, knees ~0.72
-  const hy = hit[1] - pos.y;
+  const hy = (hit[1] - pos.y) * (victim.crouch ? PLAYER.height / PLAYER.crouchHeight : 1);   // crouched: same zones, squashed
   const lx = (hit[0] - pos.x) * -Math.cos(victim.yaw) + (hit[2] - pos.z) * Math.sin(victim.yaw);
   const side = lx > 0 ? 'R' : 'L';
   if (hy >= 2.42) return 'top';
@@ -130,6 +130,7 @@ export class Sim {
     if (typeof s.sec === 'string' && (WEAPONS[s.sec] || s.sec === '')) pl.sec = s.sec;
     if (typeof s.yaw === 'number') pl.yaw = s.yaw;
     if (typeof s.pitch === 'number') pl.pitch = Math.max(-1.5, Math.min(1.5, s.pitch));
+    pl.crouch = !!s.cr;
     if (!pl.alive || s.seq !== pl.seq || !Array.isArray(s.p)) return;
     const [x, y, z] = s.p.map(Number);
     if (![x, y, z].every(Number.isFinite)) return;
@@ -172,7 +173,7 @@ export class Sim {
       let hitT = wallT, hitP = null, hitPos = null;
       for (const other of this.players.values()) {
         if (!other.alive || !this.enemies(pl, other)) continue;
-        const op = posOf(other), b = playerBox(op); b.minX -= 0.1; b.maxX += 0.1; b.minZ -= 0.1; b.maxZ += 0.1; // small lag allowance
+        const op = posOf(other), b = playerBox(op, other.crouch); b.minX -= 0.1; b.maxX += 0.1; b.minZ -= 0.1; b.maxZ += 0.1; // small lag allowance
         const t = rayAABB(o, d, b, hitT);
         if (t < hitT) { hitT = t; hitP = other; hitPos = op; }
       }
@@ -206,6 +207,22 @@ export class Sim {
     let m = 1; for (const l of ['legL', 'legR']) m *= p.wounds?.[l] === 2 ? 0.35 : p.wounds?.[l] ? 0.6 : 1;
     p.speedMul = m;
   }
+  /**
+   * Fall damage from a landing (client reports the drop height in game units, server clamps). Trench drops (~2) are free;
+   * 4.5+ wounds a leg (limp), 7+ breaks both legs.
+   */
+  fall(id, h) {
+    const pl = this.players.get(id); if (!pl || !pl.alive || this.phase !== 'round' || !Number.isFinite(h)) return false;
+    return this._fall(pl, Math.min(30, Math.max(0, h)));
+  }
+  _fall(pl, h) {
+    if (h < 4.5) return false;
+    const W = { id: 'fall' }, dir = [0, -1, 0];
+    pl.wounds ||= {};
+    const legs = h >= 7 ? ['legL', 'legR'] : [Math.random() < 0.5 ? 'legL' : 'legR'];
+    for (const l of legs) if (!pl.wounds[l]) { pl.wounds[l] = 1; this.emit({ t: 'wound', k: pl.id, v: pl.id, z: l, w: 'fall', dir, fall: 1 }); }
+    this._mobility(pl); return true;
+  }
   /** Knife: short-range slice. Each slice leaves a cut; 3 on a limb/head severs it, 4 on the torso kills. */
   melee(id, o, d) {
     const pl = this.players.get(id); if (!pl || !pl.alive || this.phase !== 'round') return false;
@@ -213,7 +230,7 @@ export class Sim {
     if (!Array.isArray(o) || !Array.isArray(d) || ![...o, ...d].every(Number.isFinite)) return false;
     const L = Math.hypot(...d) || 1; d = d.map(x => x / L);
     const wallT = rayWorld(this.map, o, d, 2.6); let hitT = wallT, hitP = null;
-    for (const other of this.players.values()) { if (!other.alive || !this.enemies(pl, other)) continue; const b = playerBox(other.p); b.minX -= 0.2; b.maxX += 0.2; b.minZ -= 0.2; b.maxZ += 0.2; const t = rayAABB(o, d, b, hitT); if (t < hitT) { hitT = t; hitP = other; } }
+    for (const other of this.players.values()) { if (!other.alive || !this.enemies(pl, other)) continue; const b = playerBox(other.p, other.crouch); b.minX -= 0.2; b.maxX += 0.2; b.minZ -= 0.2; b.maxZ += 0.2; const t = rayAABB(o, d, b, hitT); if (t < hitT) { hitT = t; hitP = other; } }
     this.emit({ t: 'swing', id });
     if (!hitP || this.time < hitP.protectUntil) return true;
     const at = [o[0] + d[0] * hitT, o[1] + d[1] * hitT, o[2] + d[2] * hitT];
@@ -343,7 +360,10 @@ export class Sim {
     // round
     for (const p of this.players.values()) {
       if (!p.alive) { if (this.time >= p.respawnAt) this._spawn(p); continue; }
-      if (p.bot) { p.brain.update(dt); p.grounded = moveBody(this.map, p.p, p.v, dt); }
+      if (p.bot) {
+        p.brain.update(dt); p.grounded = moveBody(this.map, p.p, p.v, dt);
+        if (!p.grounded) p.airTop = Math.max(p.airTop ?? p.p.y, p.p.y); else if (p.airTop != null) { this._fall(p, p.airTop - p.p.y); p.airTop = null; }
+      }
       if (p.p.y < -5) this._spawn(p);
     }
     this._record();
@@ -371,7 +391,7 @@ export class Sim {
       tm: Math.round(this.time * 1000), phase: this.phase, left: Math.max(0, Math.round((this.phaseEnds - this.time) * 10) / 10),
       map: this.mapId,
       pl: [...this.players.values()].map(p => ({ id: p.id, n: p.name, b: p.bot ? 1 : 0, x: r(p.p.x), y: r(p.p.y), z: r(p.p.z),
-        yw: r(p.yaw), pt: r(p.pitch), w: p.weapon, a: p.alive ? 1 : 0, k: p.kills, d: p.deaths, s: p.seq, pr: this.time < p.protectUntil ? 1 : 0, lk: p.look, tm: p.team, wd: p.wounds && Object.keys(p.wounds).length ? p.wounds : undefined, bl: p.bleedOutAt ? 1 : 0, gn: p.nades ?? 2, h: p.held && p.held !== 'gun' ? p.held : undefined, sc: p.sec || undefined })),
+        yw: r(p.yaw), pt: r(p.pitch), w: p.weapon, a: p.alive ? 1 : 0, k: p.kills, d: p.deaths, s: p.seq, pr: this.time < p.protectUntil ? 1 : 0, lk: p.look, tm: p.team, wd: p.wounds && Object.keys(p.wounds).length ? p.wounds : undefined, bl: p.bleedOutAt ? 1 : 0, gn: p.nades ?? 2, h: p.held && p.held !== 'gun' ? p.held : undefined, sc: p.sec || undefined, cr: p.crouch ? 1 : undefined })),
       nd: this.nades.map(n => [n.id, r(n.p.x), r(n.p.y), r(n.p.z)]),
       mode: this.cfg.mode, ts: this.cfg.teams ? this.teamScores() : null, kl: this.cfg.killLimit,
       coins: [...this.coins.values()].map(c => [c.id, r(c.x), r(c.y), r(c.z)]),

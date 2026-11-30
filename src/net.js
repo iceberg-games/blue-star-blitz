@@ -17,6 +17,7 @@ export class LocalHost {
   sendState(s) { this.sim.setState('me', s); }
   shoot(o, ds, w) { this.sim.shoot('me', o, ds, w); }
   melee(o, d) { this.sim.melee('me', o, d); }
+  fall(h) { this.sim.fall('me', h); }
   grenade(o, v) { this.sim.grenade('me', o, v); }
   vote(m) { this.sim.vote('me', m); }
   setLook(l) { this.sim.setLook('me', l); }
@@ -80,6 +81,7 @@ export class NetHost {
   sendState(s) { const now = performance.now(); if (now - this._lastSt < 50) return; this._lastSt = now; this.conn.send({ t: 'st', ...s }); }
   shoot(o, ds, w, vt) { this.conn.send({ t: 'shoot', o, ds, w, vt }); }
   melee(o, d) { this.conn.send({ t: 'melee', o, d }); }
+  fall(h) { this.conn.send({ t: 'fall', h }); }
   grenade(o, v) { this.conn.send({ t: 'nade', o, v }); }
   vote(m) { this.conn.send({ t: 'vote', map: m }); }
   setLook(l) { this.conn.send({ t: 'look', look: l }); }

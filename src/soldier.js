@@ -281,17 +281,17 @@ export class Soldier {
       const limp = this.disabled['leg' + n] ? 0.35 : 1;
       const thigh = Math.sin(p) * stride * limp;
       const swing = Math.max(0, Math.sin(p + 1.2));                // knee bends while the leg swings forward
-      const knee = (swing * (0.55 + run * 0.75) + 0.08) * A + crouch * 1.2;
-      B['leg' + n].rotation.set(air ? -0.5 : -thigh - crouch * 0.9, 0, 0);
+      const knee = (swing * (0.55 + run * 0.75) + 0.08) * A + crouch * 2.1;
+      B["leg" + n].rotation.set(air ? -0.5 : -thigh - crouch * 1.25, 0, 0);
       B['shin' + n].rotation.set(air ? 0.8 : knee, 0, 0);
       B['foot' + n].rotation.x = air ? 0.2 : -Math.max(0, Math.cos(p)) * 0.25 * A;
     }
     const bob = Math.abs(Math.cos(ph)) * (0.018 + walk * 0.012 + run * 0.035) * A;
     const hitch = (this.disabled.legL ? Math.max(0, Math.sin(ph)) : 0) + (this.disabled.legR ? Math.max(0, -Math.sin(ph)) : 0);   // limp: hip drops on the hurt leg
-    B.hips.position.y = 0.95 - 0.03 * A - run * 0.04 + bob - crouch * 0.28 - heavy * 0.02 - hitch * 0.05 * A;
+    B.hips.position.y = 0.95 - 0.03 * A - run * 0.04 + bob - crouch * 0.46 - heavy * 0.02 - hitch * 0.05 * A;
     B.hips.position.x = Math.sin(ph) * 0.018 * A * (1 - run * 0.5);           // weight shift over the stance leg
     B.hips.rotation.y = Math.sin(ph) * 0.12 * A;
-    B.torso.rotation.set(0.04 + run * 0.18 + crouch * 0.25, -Math.sin(ph) * 0.14 * A, 0);
+    B.torso.rotation.set(0.04 + run * 0.18 + crouch * 0.35, -Math.sin(ph) * 0.14 * A, 0);
     B.head.rotation.set(-pitch * 0.6 - run * 0.12, Math.sin(ph) * 0.05 * A, 0);
     // arms
     const gm = this.gunMount, V = this._v;

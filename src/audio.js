@@ -114,3 +114,25 @@ export function playMachine(kind) {
   else if (kind === 'strain') { tone(t, { type: 'sawtooth', f0: 70, f1: 140, peak: 0.12, decay: 2.5 }); }
   else if (kind === 'grind') { for (let i = 0; i < 6; i++) noise(t + i * 0.12, { type: 'lowpass', freq: 600, q: 0.7, peak: 0.35, decay: 0.2 }); }
 }
+
+// ---------- rain ambience: looping filtered noise (hiss + low patter); louder in the open, muffled under cover ----------
+let rainNodes = null;
+/** level 0..1 (0 = off). covered: under a roof/bunker -> lowpassed and quieter. */
+export function setRain(level, covered = false) {
+  if (!ctx) return;
+  if (!rainNodes && level > 0) {
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 400;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7000;
+    const g = ctx.createGain(); g.gain.value = 0;
+    const src2 = ctx.createBufferSource(); src2.buffer = noiseBuf; src2.loop = true; src2.playbackRate.value = 0.5;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.6;
+    src.connect(hp); hp.connect(lp); src2.connect(bp); bp.connect(lp); lp.connect(g); g.connect(master); src.start(); src2.start();
+    rainNodes = { src, src2, lp, g };
+  }
+  if (!rainNodes) return;
+  const t = ctx.currentTime;
+  rainNodes.g.gain.setTargetAtTime(level * (covered ? 0.07 : 0.16), t, 0.3);
+  rainNodes.lp.frequency.setTargetAtTime(covered ? 650 : 7000, t, 0.3);
+}
+export function rainState() { return rainNodes ? { gain: rainNodes.g.gain.value, lp: rainNodes.lp.frequency.value } : null; }

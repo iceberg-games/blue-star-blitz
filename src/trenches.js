@@ -43,12 +43,12 @@ export function buildTrenchWorld(map, { shadows = true } = {}) {
   const T = textures(), group = new THREE.Group(); group.name = 'world:trenches';
   const rnd = R(777);
   const mat = {
-    mud: new THREE.MeshStandardMaterial({ map: T.mud, roughness: 0.95 }),
-    wet: new THREE.MeshStandardMaterial({ map: T.wetMud, roughness: 0.32, metalness: 0.05, color: '#b8aa9a' }),
+    mud: new THREE.MeshStandardMaterial({ map: T.mud, roughness: 0.62, metalness: 0.04, color: '#cfc4b6' }),   // rain-soaked
+    wet: new THREE.MeshStandardMaterial({ map: T.wetMud, roughness: 0.2, metalness: 0.08, color: '#a89a8a' }),
     planks: new THREE.MeshStandardMaterial({ map: T.planks, roughness: 0.85 }),
     post: new THREE.MeshStandardMaterial({ color: '#5a4630', roughness: 0.9 }),
-    duck: new THREE.MeshStandardMaterial({ color: '#4d3d2c', roughness: 0.6 }),
-    bag: new THREE.MeshStandardMaterial({ map: T.burlap, roughness: 0.95 }),
+    duck: new THREE.MeshStandardMaterial({ color: '#45372a', roughness: 0.38 }),
+    bag: new THREE.MeshStandardMaterial({ map: T.burlap, roughness: 0.7, color: '#c9c0b0' }),
     puddle: new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.04, metalness: 0.55, transparent: true, opacity: 0.85 }),
     wire: new THREE.LineBasicMaterial({ color: '#5b5650' }),
     bark: new THREE.MeshStandardMaterial({ map: T.bark, roughness: 1 }),
@@ -70,6 +70,7 @@ export function buildTrenchWorld(map, { shadows = true } = {}) {
   const plateau = new THREE.Mesh(merged, [mat.planks, mat.mud]); plateau.receiveShadow = true; plateau.castShadow = shadows; group.add(plateau);
   // outer berms (edge walls) as earth
   for (const [x, y, z, w, h, d, kind] of map.boxes) if (kind === 'edge') { const m = new THREE.Mesh(scaledBox(w, h, d, x, y, z, 4), mat.mud); m.receiveShadow = true; group.add(m); }
+  const puddles = [];
   // ---- trench floor: wet mud plane + duckboards + puddles ----
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(map.size, map.size), mat.wet); floor.rotation.x = -Math.PI / 2; floor.position.y = 0.002; floor.receiveShadow = true;
   T.wetMud.repeat.set(map.size / 3, map.size / 3); group.add(floor);
@@ -84,7 +85,7 @@ export function buildTrenchWorld(map, { shadows = true } = {}) {
     pos.set(x + (rnd() - 0.5) * 0.1, -0.02 + rnd() * 0.03, z + (rnd() - 0.5) * 0.1); ducks.setMatrixAt(k, m4.compose(pos, q, sc));
   });
   ducks.receiveShadow = true; group.add(ducks);
-  for (let k = 0; k < 70; k++) { const [x, z] = floorCells[Math.floor(rnd() * floorCells.length)]; const p = new THREE.Mesh(new THREE.CircleGeometry(0.5 + rnd() * 0.7, 18), mat.puddle); p.rotation.x = -Math.PI / 2; p.position.set(x + (rnd() - 0.5) * 0.6, 0.012, z + (rnd() - 0.5) * 0.6); p.scale.set(1, 0.6 + rnd() * 0.6, 1); group.add(p); }
+  for (let k = 0; k < 70; k++) { const [x, z] = floorCells[Math.floor(rnd() * floorCells.length)]; const p = new THREE.Mesh(new THREE.CircleGeometry(0.5 + rnd() * 0.7, 18), mat.puddle); p.rotation.x = -Math.PI / 2; p.position.set(x + (rnd() - 0.5) * 0.6, 0.012, z + (rnd() - 0.5) * 0.6); p.scale.set(1, 0.6 + rnd() * 0.6, 1); p.userData.s0 = p.scale.clone(); puddles.push(p); group.add(p); }
   // ---- revetment posts + sandbags along the trench rims ----
   const posts = [], bags = [];
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
@@ -147,20 +148,44 @@ export function buildTrenchWorld(map, { shadows = true } = {}) {
   });
   trunkIM.castShadow = shadows; coneIM.castShadow = shadows; group.add(trunkIM, coneIM);
   // ---- lighting: overcast ----
-  const hemi = new THREE.HemisphereLight('#b9c2c7', '#3d3226', 1.05); group.add(hemi);
-  const sun = new THREE.DirectionalLight('#d9dee2', 1.25); sun.position.set(-30, 60, 25);
-  if (shadows) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const s = half + 6; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 160 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; }
+  // dark storm: dim cool sky fill, weak diffuse key (soft shadows), occasional lightning; warm lanterns down in the trench
+  const hemi = new THREE.HemisphereLight('#7f8a94', '#2a2219', 0.78); group.add(hemi);
+  const sun = new THREE.DirectionalLight('#b4bec8', 0.72); sun.position.set(-30, 60, 25);
+  const lanterns = [];
+  for (let k = 0; k < 6 && floorCells.length; k++) {
+    const [x, z] = floorCells[Math.floor(rnd() * floorCells.length)];
+    const L = new THREE.PointLight('#ffb35a', 2.2, 9, 1.8); L.position.set(x, 1.45, z); group.add(L); lanterns.push(L);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.18, 8), new THREE.MeshBasicMaterial({ color: '#ffd08a' })); glass.position.copy(L.position); group.add(glass);
+  }
+  if (shadows) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 4; const s = half + 6; Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 160 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; }
   group.add(sun, sun.target);
   // ---- rain ----
   const N = shadows ? 3500 : 1200, rp = new Float32Array(N * 6), rv = new Float32Array(N);
   for (let i = 0; i < N; i++) { const x = (rnd() - 0.5) * 50, y = rnd() * 25, z = (rnd() - 0.5) * 50; rp.set([x, y, z, x + 0.05, y - 0.55, z], i * 6); rv[i] = 22 + rnd() * 8; }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3));
-  const rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#c8d2da', transparent: true, opacity: 0.35 })); rain.frustumCulled = false; group.add(rain);
+  const rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#b9c4cc', transparent: true, opacity: 0.42 })); rain.frustumCulled = false; group.add(rain);
+  // splashes: tiny expanding rings where drops hit the ground/parapet tops (ground height from the map grid)
+  const groundAt = (x, z) => { const i = Math.floor((x + half) / cell), j = Math.floor((z + half) / cell); return i < 0 || j < 0 || i >= n || j >= n ? H : isOpen(i, j) ? 0.02 : H + 0.02; };
+  const SPL = shadows ? 260 : 120, splGeo = new THREE.RingGeometry(0.03, 0.06, 10).rotateX(-Math.PI / 2);
+  const splM = new THREE.MeshBasicMaterial({ color: '#d5dde3', transparent: true, opacity: 0.5, depthWrite: false });
+  const spl = new THREE.InstancedMesh(splGeo, splM, SPL); spl.frustumCulled = false; group.add(spl);
+  const sp = Array.from({ length: SPL }, () => ({ x: 0, y: -99, z: 0, t: 1 })); let spI = 0, tm = 0, flash = 0, nextBolt = 8 + rnd() * 10;
+  const m4s = new THREE.Matrix4(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), q0 = new THREE.Quaternion();
   const update = (dt, cam) => {
-    rain.position.set(cam.x, 0, cam.z);
+    tm += dt; rain.position.set(cam.x, 0, cam.z);
     for (let i = 0; i < N; i++) { const o = i * 6; let y = rp[o + 1] - rv[i] * dt; if (y < 0) y += 25; rp[o + 1] = y; rp[o + 4] = y - 0.55; }
     rg.attributes.position.needsUpdate = true;
+    const spawn = Math.min(SPL, Math.round(dt * SPL * 3.5));
+    for (let k = 0; k < spawn; k++) { const s_ = sp[spI = (spI + 1) % SPL]; s_.x = cam.x + (Math.random() - 0.5) * 30; s_.z = cam.z + (Math.random() - 0.5) * 30; s_.y = groundAt(s_.x, s_.z); s_.t = 0; }
+    for (let k = 0; k < SPL; k++) { const s_ = sp[k]; s_.t += dt; const a = Math.min(1, s_.t / 0.28); s3.setScalar(a < 1 ? 0.4 + a * 2.2 : 0.0001); m4s.compose(v3.set(s_.x, s_.y, s_.z), q0, s3); spl.setMatrixAt(k, m4s); }
+    spl.instanceMatrix.needsUpdate = true;
+    // puddles grow as the storm goes on (up to +70% over ~4 minutes)
+    const g = 1 + Math.min(0.7, tm / 340); for (const p of puddles) p.scale.set(p.userData.s0.x * g, p.userData.s0.y * g, 1);
+    // lightning: brief double flash of the sky light every 10-25 s
+    nextBolt -= dt; if (nextBolt <= 0) { nextBolt = 10 + Math.random() * 15; flash = 0.35; }
+    if (flash > 0) { flash -= dt; const f = flash > 0.22 || (flash < 0.15 && flash > 0.08) ? 1 : 0; hemi.intensity = 0.78 + f * 1.6; } else hemi.intensity = 0.78;
+    for (const L of lanterns) L.intensity = 2.0 + Math.sin(tm * 9 + L.position.x) * 0.15 + (Math.random() < 0.02 ? -0.6 : 0);
   };
   console.info('[trenches] bags', bags.length, 'posts', posts.length, 'trees', trees.length, 'ducks', floorCells.length);
-  return { group, map, sky: new THREE.Color(map.sky), fog: new THREE.Fog(map.fog, 14, 105), update, rain };
+  return { group, map, sky: new THREE.Color('#3f474e'), fog: new THREE.Fog('#4d555c', 10, 80), update, rain };
 }
