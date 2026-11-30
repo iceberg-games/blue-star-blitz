@@ -28,3 +28,7 @@ Test params (offline): `?round=90&vote=5&results=3&bots=6`. Server env: `PORT VO
 
 ## Live (GitHub Pages, offline bots-only)
 https://iceberg-games.github.io/blue-star-blitz/ — deployed by `.github/workflows/pages.yml` on push to main. Set repo variable `VITE_WS_URL` to a wss:// server to turn on online play.
+
+## Gore sound effects
+
+`public/sounds/gore/*.mp3` were sliced from a 52 s gore-SFX compilation from YouTube that Colin supplied (`r6shooter-media/gore-sfx-source.wav`). `scripts/slice-gore-sfx.py` cuts it at the silences, loudness-normalizes each clip and writes `manifest.json`, which maps each sound type (hit, slice, sever, pop, grind, crush, tear, explode, splat) to its clips. This is third-party audio, so swap the files or edit the manifest to change sounds. They play only while gore is on.

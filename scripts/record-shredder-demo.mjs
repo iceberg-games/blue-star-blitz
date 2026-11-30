@@ -21,7 +21,7 @@ for (let i = 0; i < secs * 30; i++) {
   const r = await p.evaluate((i) => {
     const g = window.__game, s = g.sandbox, L = g.local, d = window.__d, t = i / 30;
     if (t < 2.6) L.p.z = 3.6 - Math.min(1, t / 2.4) * 3.0;                       // walk to the rail carrying him
-    L.pitch = t < 2.9 ? -0.32 : L.pitch + ((-0.62) - L.pitch) * 0.08;
+    L.pitch = t < 2.9 ? -0.32 : L.pitch + ((-0.95) - L.pitch) * 0.1; if (t > 2.9) L.p.z += (-0.9 - L.p.z) * 0.05;
     if (d.state === 'held') { const R = d.av.root; R.position.set(L.p.x + 0.7, 1.0 + Math.sin(t * 6) * 0.05, L.p.z - 1.9); R.rotation.set(Math.sin(t * 5) * 0.1, Math.PI, Math.sin(t * 3.3) * 0.1); }
     if (i === Math.round(2.9 * 30)) { s.throwIt(d, d.av.root.position.clone().set(0, 1.2, -0.4)); d.av.root.position.set(-15, 2.3, -3.7); }   // toss over the rail into the pit
     g.step(1); return { grind: !!s.grind, st: d.state };
