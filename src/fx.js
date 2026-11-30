@@ -13,32 +13,48 @@ function radialTexture(stops) {
   stops.forEach(([o, col]) => gr.addColorStop(o, col)); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-// Irregular multi-pointed splat sprite (deep crimson with darker core), a few random variants.
-function splatTexture(seed) {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
+// Realistic irregular blood splat: lumpy main pool (smooth low-frequency outline), satellite droplets, a few
+// directional streaks ending in teardrops, darker clotted core and a soft wet sheen. Several random variants.
+function splatTexture(seed, pool = false) {
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
   const g = c.getContext('2d'); let s = seed * 9301 + 49297;
   const r = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
-  const spikes = 9 + Math.floor(r() * 6);
-  const path = (scale) => {
+  const blob = (cx, cy, R, k = 1, ph = r() * 6) => {
+    const h = [2 + Math.floor(r() * 2), 4 + Math.floor(r() * 3), 7 + Math.floor(r() * 4)], amp = [0.18 * k, 0.1 * k, 0.05 * k];
     g.beginPath();
-    for (let i = 0; i <= spikes * 2; i++) {
-      const a = (i / (spikes * 2)) * Math.PI * 2, out = i % 2 === 0;
-      const rad = (out ? 30 + r() * 30 : 12 + r() * 9) * scale;
-      const x = 64 + Math.cos(a) * rad, y = 64 + Math.sin(a) * rad; i ? g.lineTo(x, y) : g.moveTo(x, y);
+    for (let i = 0; i <= 72; i++) {
+      const a = (i / 72) * Math.PI * 2; let rad = 1;
+      for (let j = 0; j < 3; j++) rad += amp[j] * Math.sin(a * h[j] + ph * (j + 1));
+      const x = cx + Math.cos(a) * R * rad, y = cy + Math.sin(a) * R * rad; i ? g.lineTo(x, y) : g.moveTo(x, y);
     }
-    g.closePath();
+    g.closePath(); g.fill();
   };
-  g.fillStyle = '#8a0c0c'; path(1); g.fill();
-  g.fillStyle = '#5c0606'; path(0.6); g.fill();
-  g.fillStyle = 'rgba(190,40,40,0.55)'; g.beginPath(); g.ellipse(56, 54, 8, 5, -0.6, 0, Math.PI * 2); g.fill(); // wet highlight
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const C = N / 2, R = N * (0.2 + r() * 0.06);
+  g.fillStyle = '#6e0707';
+  // streaks (thrown blood) with teardrop heads
+  const ns = pool ? 0 : 2 + Math.floor(r() * 4);
+  for (let i = 0; i < ns; i++) {
+    const a = r() * Math.PI * 2, len = R * (0.9 + r() * 1.2), w = R * (0.08 + r() * 0.1);
+    const x1 = C + Math.cos(a) * (R * 0.6), y1 = C + Math.sin(a) * (R * 0.6), x2 = C + Math.cos(a) * (R * 0.6 + len), y2 = C + Math.sin(a) * (R * 0.6 + len);
+    g.lineCap = 'round'; g.strokeStyle = '#6e0707';
+    for (let k = 0; k < 6; k++) { g.lineWidth = w * (1 - k / 7); g.beginPath(); g.moveTo(x1 + (x2 - x1) * k / 6, y1 + (y2 - y1) * k / 6); g.lineTo(x1 + (x2 - x1) * (k + 1) / 6, y1 + (y2 - y1) * (k + 1) / 6); g.stroke(); }
+    g.beginPath(); g.ellipse(x2, y2, w * 0.9, w * 1.25, a + Math.PI / 2, 0, Math.PI * 2); g.fill();
+  }
+  blob(C, C, R, 1.3);
+  // satellite droplets, denser near the pool
+  for (let i = 0; i < (pool ? 9 : 26); i++) { const a = r() * Math.PI * 2, d = R * (1.05 + Math.pow(r(), 1.6) * 1.7), q = Math.max(1.2, R * 0.13 * (1 - (d / R - 1) / 2) * (0.4 + r())); g.beginPath(); g.ellipse(C + Math.cos(a) * d, C + Math.sin(a) * d, q, q * (0.7 + r() * 0.5), a, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = 'rgba(58,3,3,0.75)'; blob(C + R * 0.08, C + R * 0.05, R * 0.62, 1.1);          // clotted core
+  g.fillStyle = 'rgba(40,2,2,0.5)'; blob(C + R * 0.05, C, R * 0.3, 0.8);
+  const sh = g.createRadialGradient(C - R * 0.3, C - R * 0.35, 0, C - R * 0.3, C - R * 0.35, R * 0.55);
+  sh.addColorStop(0, 'rgba(200,60,60,0.35)'); sh.addColorStop(1, 'rgba(200,60,60,0)'); g.fillStyle = sh; g.fillRect(0, 0, N, N);   // wet sheen
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 function spikyGeometry() {
   const geo = new THREE.IcosahedronGeometry(0.5, 1), p = geo.attributes.position, v = new THREE.Vector3();
   const seen = new Map();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i); const k = v.toArray().map(x => x.toFixed(3)).join();
-    if (!seen.has(k)) seen.set(k, Math.random() < 0.45 ? rand(1.5, 2.3) : rand(0.55, 0.8));
+    if (!seen.has(k)) seen.set(k, rand(0.82, 1.18));
     v.multiplyScalar(seen.get(k)); p.setXYZ(i, v.x, v.y, v.z);
   }
   geo.computeVertexNormals(); return geo;
@@ -50,9 +66,12 @@ export class FX {
     this.flashTex = radialTexture([[0, 'rgba(255,255,230,1)'], [0.25, 'rgba(255,220,90,0.95)'], [0.6, 'rgba(255,120,20,0.45)'], [1, 'rgba(255,80,0,0)']]);
     this.smokeTex = radialTexture([[0, 'rgba(200,200,200,0.6)'], [1, 'rgba(200,200,200,0)']]);
     this.splatTex = [1, 2, 3, 4, 5].map(splatTexture);
+    this.mistTex = radialTexture([[0, 'rgba(120,8,8,0.95)'], [0.35, 'rgba(105,6,6,0.7)'], [0.7, 'rgba(90,5,5,0.25)'], [1, 'rgba(80,4,4,0)']]);
     this.spikyGeos = [0, 1, 2].map(spikyGeometry);
     this.bloodMat = new THREE.MeshStandardMaterial({ color: '#7a0a0a', roughness: 0.25, metalness: 0.1, emissive: '#200000', transparent: true });
     this.dripGeo = new THREE.CylinderGeometry(1, 1, 1, 14);
+    this.poolTex = [11, 12, 13, 14].map(k => splatTexture(k, true));
+    this.flatGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     this.tracerGeo = new THREE.CylinderGeometry(0.018, 0.018, 1, 5, 1, true); this.tracerGeo.rotateX(Math.PI / 2); this.tracerGeo.translate(0, 0, 0.5);
     this.sparkGeo = new THREE.BoxGeometry(0.03, 0.03, 0.22);
   }
@@ -109,12 +128,12 @@ export class FX {
     }
   }
 
-  // ---------- hit splatter: small spiky crimson bursts that move, spread, spin and shrink ----------
+  // ---------- hit splatter: blood mist puffs + round droplets that move, spread, spin and shrink ----------
   splatter(p, dir, count = 6, size = 1) {
     if (!this.gore) return;
     for (let i = 0; i < count; i++) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.splatTex[i % 5], transparent: true, depthWrite: false }));
-      const s0 = rand(0.3, 0.55) * size; sp.scale.setScalar(s0 * 0.4); sp.position.copy(p);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.mistTex, transparent: true, depthWrite: false }));
+      const s0 = rand(0.22, 0.42) * size; sp.scale.setScalar(s0 * 0.4); sp.position.copy(p);
       sp.material.rotation = Math.random() * 6.28;
       const v = (dir ? dir.clone().multiplyScalar(rand(1.2, 3)) : new THREE.Vector3()).add(new THREE.Vector3(rand(-1.4, 1.4), rand(0, 2), rand(-1.4, 1.4)));
       const spin = rand(-6, 6), life = rand(0.45, 0.8);
@@ -143,14 +162,13 @@ export class FX {
   drip(x, y, z, r = rand(0.08, 0.28)) {
     if (!this.gore) return;
     const fy = this.floorY(x, y, z);
-    const m = new THREE.Mesh(this.dripGeo, this.bloodMat.clone());
-    m.material.color.set(Math.random() < 0.5 ? '#5e0707' : '#741010');
-    m.position.set(x, fy + 0.012 + Math.random() * 0.004, z); m.scale.set(r * 0.3, 0.012, r * 0.3); m.receiveShadow = true;
+    const m = new THREE.Mesh(this.flatGeo, this.flatBlood(Math.random() < 0.5 ? this.splatTex : this.poolTex));
+    m.position.set(x, fy + 0.012 + Math.random() * 0.004, z); m.rotation.y = Math.random() * 6.28; m.scale.set(r * 0.3, 1, r * 0.3); m.receiveShadow = true;
     const life = rand(4.5, 6);
     this.add(m, life, (it, dt, k) => {
       const t = it.max - it.life;
       const spread = Math.min(1, 0.3 + t * 2.5);             // splat out quickly
-      m.scale.x = m.scale.z = r * spread;
+      m.scale.x = m.scale.z = r * spread * 1.9;
       m.material.opacity = Math.min(0.92, k * 3);            // fade over the last third
     });
   }
@@ -460,14 +478,16 @@ export class FX {
   pool(x, y, z, size = 1, life = 9) {
     if (!this.gore) return;
     const fy = this.floorY(x, y + 0.5, z);
-    const m = new THREE.Mesh(this.dripGeo, this.bloodMat.clone()); m.material.color.set('#5a0606'); m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2;
-    m.position.set(x + rand(-0.2, 0.2), fy + 0.015, z + rand(-0.2, 0.2)); m.scale.set(0.05, 0.01, 0.05); this.mess.add(m);
+    const m = new THREE.Mesh(this.flatGeo, this.flatBlood(this.poolTex)); m.rotation.y = Math.random() * 6.28; m.receiveShadow = true;
+    m.position.set(x + rand(-0.2, 0.2), fy + 0.015, z + rand(-0.2, 0.2)); m.scale.set(0.05, 1, 0.05); this.mess.add(m);
     this.add(m, life, (it, dt, k) => {
       const t = it.max - it.life, g = Math.min(1, t / 3.5), r = size * (1 - Math.pow(1 - g, 2));
-      m.scale.x = r; m.scale.z = r * 0.85; m.material.opacity = Math.min(0.95, k * 4);
+      m.scale.x = r * 2; m.scale.z = r * 1.8; m.material.opacity = Math.min(0.95, k * 4);
     }, () => this.mess.delete(m));
   }
 
+  /** Wet, irregular blood material for floor drips/pools (random texture variant). */
+  flatBlood(set) { return new THREE.MeshStandardMaterial({ map: set[Math.floor(Math.random() * set.length)], transparent: true, depthWrite: false, roughness: 0.18, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2 }); }
   /** Splat decals on walls/floor behind a hit (raycast along the shot). */
   decals(p, dir, count = 3) {
     if (!this.gore) return;

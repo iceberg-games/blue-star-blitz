@@ -39,7 +39,13 @@ function patchTexture(kind) {
   else { g.beginPath(); g.moveTo(28, 40); g.lineTo(64, 100); g.lineTo(100, 40); g.lineTo(84, 40); g.lineTo(64, 74); g.lineTo(44, 40); g.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; texCache.set(kind, t); return t;
 }
-const cap = (r, len) => new THREE.CapsuleGeometry(r, len, 6, 12);
+const cap = (r, len) => new THREE.CapsuleGeometry(r, len, 6, 14);
+// Tapered limb: capsule wider at the top (muscle) and narrower at the bottom (joint), slightly flattened front-back.
+const limb = (r, len, top = 1.15, bot = 0.8, flat = 0.9) => {
+  const g = new THREE.CapsuleGeometry(r, len, 6, 16), p = g.attributes.position, h = len / 2 + r;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = (y + h) / (2 * h), sc = bot + (top - bot) * k; const bulge = 1 + 0.06 * Math.sin(k * Math.PI); p.setX(i, p.getX(i) * sc * bulge); p.setZ(i, p.getZ(i) * sc * bulge * flat); }
+  g.computeVertexNormals(); return g;
+};
 // avatar items -> uniform patterns (item ids kept so purchases carry over)
 const SHIRT_PATTERN = { shirt_plain: 'solid', shirt_stripe: 'tiger', shirt_star: 'multicam', shirt_hoodie: 'solid', shirt_camo: 'woodland', shirt_suit: 'digital' };
 const PANTS_PATTERN = { pants_plain: 'match', pants_jeans: 'denim', pants_camo: 'woodland', pants_shorts: 'match' };
@@ -95,10 +101,10 @@ export class Soldier {
     // ---- legs (hip -> knee -> foot) ----
     for (const [s, n] of [[-1, 'L'], [1, 'R']]) {
       const leg = bone('leg' + n, hips, s * 0.1, 0, 0);
-      this.meshes['leg' + n] = mesh(cap(0.078, 0.3), this.mats.pants, leg, 0, -0.22, 0);
+      this.meshes['leg' + n] = mesh(limb(0.078, 0.3, 1.2, 0.82), this.mats.pants, leg, 0, -0.22, 0);
       mesh(new THREE.BoxGeometry(0.11, 0.1, 0.06), this.mats.gear2, leg, 0, -0.43, 0.06);          // knee pad
       const shin = bone('shin' + n, leg, 0, -0.45, 0);
-      this.meshes['shin' + n] = mesh(cap(0.062, 0.3), this.mats.pants, shin, 0, -0.2, 0);
+      this.meshes['shin' + n] = mesh(limb(0.062, 0.3, 1.18, 0.78), this.mats.pants, shin, 0, -0.2, 0);
       mesh(new THREE.CylinderGeometry(0.068, 0.072, 0.13, 12), this.mats.boot, shin, 0, -0.37, 0);    // boot shaft
       const foot = mesh(new THREE.BoxGeometry(0.11, 0.08, 0.27), this.mats.boot, shin, 0, -0.44, 0.05);
       mesh(new THREE.BoxGeometry(0.115, 0.025, 0.28), this.mats.gear2, shin, 0, -0.475, 0.05);        // sole
@@ -109,7 +115,7 @@ export class Soldier {
     mesh(new THREE.BoxGeometry(0.035, 0.08, 0.06), this.mats.metal, this.bones.legR, 0.09, -0.04, 0.0);
     // ---- torso ----
     const torso = bone('torso', hips, 0, 0, 0);
-    this.meshes.abdomen = mesh(new THREE.BoxGeometry(0.3, 0.26, 0.19), this.mats.uniform, torso, 0, 0.12, 0);
+    this.meshes.abdomen = mesh(new THREE.CylinderGeometry(0.15, 0.135, 0.26, 18), this.mats.uniform, torso, 0, 0.12, 0); this.meshes.abdomen.scale.z = 0.68;
     this.meshes.torso = mesh(cap(0.13, 0.12), this.mats.uniform, torso, 0, 0.36, 0); this.meshes.torso.scale.set(1.45, 1.2, 0.9);
     const belt = mesh(new THREE.CylinderGeometry(0.175, 0.17, 0.06, 16), this.mats.gear2, torso, 0, 0.02, 0); belt.scale.z = 0.66;
     // plate carrier + pouches
@@ -150,10 +156,10 @@ export class Soldier {
     // ---- arms (shoulder -> elbow -> hand) ----
     for (const [s, n] of [[-1, 'L'], [1, 'R']]) {
       const arm = bone('arm' + n, torso, s * 0.215, 0.49, 0); arm.rotation.order = 'YXZ';
-      this.meshes['arm' + n] = mesh(cap(0.055, 0.2), this.mats.uniform, arm, 0, -0.14, 0);
+      this.meshes['arm' + n] = mesh(limb(0.055, 0.2, 1.18, 0.85), this.mats.uniform, arm, 0, -0.14, 0);
       const p = mesh(new THREE.CircleGeometry(0.038, 20), this.mats.patch, arm, s * 0.057, -0.08, 0); p.rotation.y = s * Math.PI / 2;
       const fore = bone('fore' + n, arm, 0, -0.29, 0);
-      this.meshes['fore' + n] = mesh(cap(0.046, 0.19), this.mats.uniform, fore, 0, -0.12, 0);
+      this.meshes['fore' + n] = mesh(limb(0.046, 0.19, 1.15, 0.8), this.mats.uniform, fore, 0, -0.12, 0);
       mesh(new THREE.CylinderGeometry(0.05, 0.048, 0.04, 10), this.mats.glove, fore, 0, -0.235, 0);   // glove cuff
       mesh(new THREE.BoxGeometry(0.075, 0.1, 0.045), this.mats.glove, fore, 0, -0.3, 0.005);           // hand
       const hand = new THREE.Group(); hand.position.set(0, -0.3, 0); fore.add(hand); this['hand' + n] = hand;
