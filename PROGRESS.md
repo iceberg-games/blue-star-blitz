@@ -77,3 +77,10 @@ Leave-off point, updated as work lands. Started 4:06 AM Phoenix, 2026-11-29.
 - 5:40 AM: box was replaced mid-run (node_modules, dist, /tmp, servers gone) -> npm install, playwright chromium
   reinstalled, rebuilt, preview 5301 + server 8850 restarted. Tests: smoke-tactical 20/20, smoke-sandbox 8/8 (before the
   reset); smoke-launch + smoke.mjs re-running. Demo: /workspace/r6shooter-media/tactical-demo.mp4 (36 s).
+
+## Sandbox map + trench main game + soldier cosmetics (branch feature/sandbox-map; NOT deployed; main = live bf53648)
+Started 5:24 PM Phoenix, 2026-11-29 (Colin t712u + t713u). Leave-off points:
+- Plan: sandbox = a real walkable map (MODES.sandbox via LocalHost, no bots) with third person default + V/mobile VIEW,
+  grab tool picks/carries/throws dummies; crusher, shredder PIT (grinder rollers, progressive feet-up grind, organs),
+  TENTACLE machine (4 tentacles, voice hook public/sounds/tentacle-voice.mp3 + subtitle, tear at the waist).
+  PLAY = Soldiers vs Evil on The Trenches (all modes use the trenches); avatar items remapped onto the Soldier.
