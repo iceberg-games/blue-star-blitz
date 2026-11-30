@@ -743,7 +743,7 @@ const sandbox = new Sandbox(scene, fx, {
   sound: (kind, pos) => { if (kind === 'clamp' || kind === 'strain') sfx.playMachine(kind); else if (kind === 'grind' && !fx.gore) sfx.playMachine('grind'); else fx.sound(kind, pos); },
 });
 let sandboxOn = false, sbHeld = null;
-const SURGERY_ON = params.has('surgery');   // surgery table is unfinished: hidden unless ?surgery
+const SURGERY_ON = !params.has('nosurgery');   // surgery table (kill switch: ?nosurgery)
 function enterSandbox() {
   sfx.unlockAudio(); sfx.preloadGore(); sfx.loadSound(VOICE_URL).then(b => { voiceBuf = b; });
   const h = new LocalHost({ mode: 'sandbox' }, helloNow());

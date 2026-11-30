@@ -303,7 +303,9 @@ export class Sim {
     const pool = MAP_IDS.slice().sort(() => Math.random() - 0.5);
     this.voteChoices = this.cfg.fixedMap && MAPS[this.cfg.fixedMap] ? [this.cfg.fixedMap] : pool.slice(0, 2);
     this.votes = {};
-    this.phaseEnds = this.time + this.cfg.voteTime;
+    const fixed = this.voteChoices.length === 1;          // one map (e.g. PLAY = The Trenches): no real vote, go straight in
+    if (fixed) this.mapId = this.voteChoices[0];
+    this.phaseEnds = this.time + (fixed ? Math.min(this.cfg.voteTime, 1.5) : this.cfg.voteTime);
     for (const p of this.players.values()) p.alive = false;
     this.coins.clear();
     this.emit({ t: 'phase', phase: 'vote' });
