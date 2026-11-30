@@ -84,3 +84,10 @@ Started 5:24 PM Phoenix, 2026-11-29 (Colin t712u + t713u). Leave-off points:
   grab tool picks/carries/throws dummies; crusher, shredder PIT (grinder rollers, progressive feet-up grind, organs),
   TENTACLE machine (4 tentacles, voice hook public/sounds/tentacle-voice.mp3 + subtitle, tear at the waist).
   PLAY = Soldiers vs Evil on The Trenches (all modes use the trenches); avatar items remapped onto the Soldier.
+- Scope checklist (5:32 PM): [A] walkable sandbox map + TP/FP + grab carry/throw  [B] crusher  [C] shredder pit grinder +
+  organs  [D] tentacle machine + Colin's voice (public/sounds/tentacle-voice.mp3) synced subtitles  [E] PLAY = trench
+  soldier game, all modes on trenches  [F] avatar items on the Soldier  [G] verify/restore soldier gore everywhere
+  [H] spinal cord with flying head  [I] gore SFX from gore-sfx-source.wav -> public/sounds/gore/ + manifest + README
+  [J] med kits + crutches (hotbar, heal times, bots)  [K] tests + demo video.
+- Voice transcript (faster-whisper medium.en, word timings): 0.00-2.22 "Wait, what are you doing with me in here?" |
+  2.86-4.68 "Wait, what? What am I doing?" | 5.14-5.54 "Stop!" | 6.56-7.62 "Ow, that hurts!" (8.1 s file)

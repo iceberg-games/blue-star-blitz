@@ -58,7 +58,7 @@ export class FX {
   later(sec, fn) { const g = this.gen | 0; this.add(new THREE.Object3D(), sec, null, () => { if ((this.gen | 0) === g) fn(); }); }
   add(obj, life, update, onEnd) { this.scene.add(obj); this.items.push({ obj, life, max: life, update, onEnd }); }
 
-  floorY(x, y, z) { const t = rayWorld(this.getMap(), [x, y + 0.3, z], [0, -1, 0], 40); return y + 0.3 - Math.min(t, y + 0.3); }
+  floorY(x, y, z) { const m = this.getMap(), t = rayWorld(m, [x, y + 0.3, z], [0, -1, 0], 40); return y + 0.3 - Math.min(t, y + 0.3 + (m.holes ? 6 : 0)); }   // pits (map.holes) go below 0
 
   // ---------- muzzle flash: animated sprites + forward sparks + light ----------
   muzzle(pos, dir, big = 1) {

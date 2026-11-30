@@ -164,3 +164,37 @@ function buildTrenches() {
   };
 }
 MAPS.trenches = buildTrenches();
+
+// ---------- SANDBOX MAP: a walkable industrial test yard (not in the map vote). Machines (src/sandbox.js) sit at SB.*.
+// The shredder is a pit in the ground (map.holes) fenced by a guard rail too tall to jump; the crusher and the
+// tentacle rig have solid posts; a viewing deck with steps overlooks the tentacle rig.
+export const SB = { spawn: [0, 20], shred: [-15, -4], crush: [15, -4], tent: [0, -16], pit: { half: 1.7, depth: 3.2 } };
+function buildSandboxMap() {
+  const [sx, sz] = SB.shred, [cx, cz] = SB.crush, [tx, tz] = SB.tent, r = SB.pit.half + 0.35, rh = 1.45;
+  const boxes = [
+    ...walls(64, 6, 'wall'),
+    // shredder guard rail (4 sides) + motor housing on the west side
+    [sx, rh / 2, sz - r, 2 * r + 0.2, rh, 0.2, 'rail'], [sx, rh / 2, sz + r, 2 * r + 0.2, rh, 0.2, 'rail'],
+    [sx - r, rh / 2, sz, 0.2, rh, 2 * r, 'rail'], [sx + r, rh / 2, sz, 0.2, rh, 2 * r, 'rail'],
+    [sx - r - 1.0, 0.95, sz, 1.5, 1.9, 2.8, 'motor'],
+    // crusher posts
+    [cx - 1.6, 3, cz, 0.35, 6, 0.35, 'steel'], [cx + 1.6, 3, cz, 0.35, 6, 0.35, 'steel'],
+    // tentacle rig: platform + 4 pillars
+    [tx, 0.2, tz, 6.2, 0.4, 6.2, 'platform'],
+    ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [tx + a * 2.75, 3.2, tz + b * 2.75, 0.5, 6.4, 0.5, 'pillar']),
+    // viewing deck + steps (west of the rig)
+    [-10, 0.9, -18, 4, 1.8, 4, 'deck'], [-10, 0.225, -14.75, 4, 0.45, 0.5, 'deck'], [-10, 0.45, -15.25, 4, 0.9, 0.5, 'deck'], [-10, 0.675, -15.75, 4, 1.35, 0.5, 'deck'],
+    // props: crates, a container, concrete barriers, a control booth, barrels
+    [-6, 0.6, 8, 1.2, 1.2, 1.2, 'crate'], [-7.3, 0.6, 8.3, 1.2, 1.2, 1.2, 'crate'], [-6.6, 1.8, 8.1, 1.2, 1.2, 1.2, 'crate'],
+    [7, 0.6, 9, 1.2, 1.2, 1.2, 'crate'], [22, 1.3, 14, 7, 2.6, 2.6, 'container'], [-22, 1.3, 16, 2.6, 2.6, 7, 'container2'],
+    [-22, 0.5, 4, 3, 1, 0.6, 'barrier'], [22, 0.5, 4, 3, 1, 0.6, 'barrier'], [24, 1.5, -22, 4, 3, 4, 'booth'],
+    [-25, 0.6, -24, 1, 1.2, 1, 'barrel'], [-23.8, 0.6, -24.5, 1, 1.2, 1, 'barrel'], [9, 0.6, -24, 1, 1.2, 1, 'barrel'],
+  ];
+  return {
+    id: 'sandbox_map', name: 'Sandbox', blurb: 'Machine test yard', size: 64, custom: 'sandboxmap',
+    sky: '#aebdcc', fog: '#c4ced8', ground: '#8d9196', light: '#fff4e6',
+    boxes, holes: [[sx, sz, SB.pit.half, SB.pit.half, SB.pit.depth]],
+    spawns: [SB.spawn], coinSpots: [], coins: [],
+  };
+}
+MAPS.sandbox_map = buildSandboxMap();

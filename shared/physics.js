@@ -45,9 +45,17 @@ export function rayAABB(o, d, b, maxT = Infinity) {
 }
 
 /** Nearest wall/floor hit distance along a ray. */
+/** Ray vs the ground plane y=0, or the floor of a pit (map.holes: [x, z, halfW, halfD, depth]) where the ray goes in. */
+function groundT(map, o, d) {
+  const t = -o[1] / d[1];
+  if (!map.holes) return t;
+  const x = o[0] + d[0] * t, z = o[2] + d[2] * t;
+  for (const [hx, hz, hw, hd, depth] of map.holes) if (Math.abs(x - hx) < hw && Math.abs(z - hz) < hd) return (-depth - o[1]) / d[1];
+  return t;
+}
 export function rayWorld(map, o, d, maxT) {
   let best = maxT;
-  if (d[1] < 0) { const t = -o[1] / d[1]; if (t < best) best = t; }
+  if (d[1] < 0) { const t = groundT(map, o, d); if (t < best) best = t; }
   for (const b of mapAABBs(map)) { const t = rayAABB(o, d, b, best); if (t < best) best = t; }
   return best;
 }
@@ -75,7 +83,7 @@ export function spreadDir(d, spread, rnd = Math.random) {
 /** Nearest wall/floor hit with surface normal: { t, n:[x,y,z] } or null. */
 export function rayWorldHit(map, o, d, maxT) {
   let best = maxT, n = null;
-  if (d[1] < 0) { const t = -o[1] / d[1]; if (t < best) { best = t; n = [0, 1, 0]; } }
+  if (d[1] < 0) { const t = groundT(map, o, d); if (t < best) { best = t; n = [0, 1, 0]; } }
   for (const b of mapAABBs(map)) {
     const t = rayAABB(o, d, b, best);
     if (t < best) {

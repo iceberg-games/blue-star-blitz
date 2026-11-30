@@ -8,10 +8,13 @@ import { BotBrain, BOT_NAMES } from './bots.js';
 import { cleanLook } from './cosmetics.js';
 
 export const MODES = {
-  ffa: { label: 'Free-for-all', teams: 0, botFill: 6, maxPlayers: 10, killLimit: 25, roundTime: 180 },
-  '1v1': { label: '1v1', teams: 2, teamSize: 1, botFill: 2, maxPlayers: 2, killLimit: 10, roundTime: 150 },
+  // every match is soldiers on The Trenches (the old blocky arenas are retired from play)
   war: { label: 'Soldiers vs Evil', teams: 2, teamSize: 6, botFill: 12, maxPlayers: 12, killLimit: 40, roundTime: 300, fixedMap: 'trenches', maxCoins: 0, coinEvery: 9999 },
-  '2v2': { label: '2v2', teams: 2, teamSize: 2, botFill: 4, maxPlayers: 4, killLimit: 15, roundTime: 180 },
+  ffa: { label: 'Free-for-all', teams: 0, botFill: 6, maxPlayers: 10, killLimit: 25, roundTime: 180, fixedMap: 'trenches', maxCoins: 0, coinEvery: 9999 },
+  '1v1': { label: '1v1', teams: 2, teamSize: 1, botFill: 2, maxPlayers: 2, killLimit: 10, roundTime: 150, fixedMap: 'trenches', maxCoins: 0, coinEvery: 9999 },
+  '2v2': { label: '2v2', teams: 2, teamSize: 2, botFill: 4, maxPlayers: 4, killLimit: 15, roundTime: 180, fixedMap: 'trenches', maxCoins: 0, coinEvery: 9999 },
+  // walkable machine sandbox: just you (dummies are client-side), endless round
+  sandbox: { label: 'Sandbox', teams: 0, botFill: 0, maxPlayers: 1, killLimit: 1e9, roundTime: 1e7, voteTime: 0.05, fixedMap: 'sandbox_map', maxCoins: 0, coinEvery: 9999, bots: false },
 };
 export const DEFAULTS = { mode: 'ffa', voteTime: 12, resultsTime: 7, respawn: 3, protect: 1.5, maxCoins: 6, coinEvery: 6, fixedMap: null, maxRewind: 0.3 };
 export const HEAD_Y = 2.0;   // hits above this height (from the feet) are headshots
@@ -77,7 +80,7 @@ export class Sim {
     while (bots.length < want) {
       const used = new Set(all.map(p => p.name));
       const name = BOT_NAMES.find(n => !used.has(n)) || ('Player' + Math.floor(Math.random() * 999));
-      const wpool = this.cfg.mode === 'war' ? ['rifle', 'rifle', 'rifle', 'rifle', 'smg', 'shotgun', 'sniper'] : ['pistol', 'rifle', 'smg', 'smg', 'shotgun', 'sniper', 'pistol', 'minigun'];
+      const wpool = this.map?.custom === 'trenches' || this.cfg.fixedMap === 'trenches' ? ['rifle', 'rifle', 'rifle', 'rifle', 'smg', 'shotgun', 'sniper'] : ['pistol', 'rifle', 'smg', 'smg', 'shotgun', 'sniper', 'pistol', 'minigun'];
       const b = this.addPlayerRaw('b' + (_uid++), { name, bot: true, weapon: wpool[Math.floor(Math.random() * wpool.length)] });
       bots.push(b); all.push(b);
     }

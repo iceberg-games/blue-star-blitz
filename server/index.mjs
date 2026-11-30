@@ -33,7 +33,7 @@ function broadcast(room, msg) { const s = JSON.stringify(msg); for (const c of r
 function makeCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let c; do { c = Array.from(crypto.randomBytes(5), b => A[b % A.length]).join(''); } while (codes.has(c)); return c; }
 
 function makeRoom({ mode = 'ffa', priv = false, map = null, bots = true, matched = false } = {}) {
-  const cfg = { ...SIM_CFG, mode, fixedMap: map && MAPS[map] ? map : null, bots };
+  const cfg = { ...SIM_CFG, mode, fixedMap: map && MAPS[map] && MAPS[map].custom === 'trenches' ? map : null, bots };
   const room = { id: 'r' + nextRoom++, mode, priv, matched, code: priv ? makeCode() : null, sim: new Sim(cfg), clients: new Map(), snapAcc: 0,
     max: mode === 'ffa' ? (priv ? 10 : PUBLIC_FFA_MAX) : MODES[mode].maxPlayers };
   rooms.set(room.id, room); if (room.code) codes.set(room.code, room);
@@ -61,10 +61,10 @@ function leaveRoom(c) {
 function dequeue(c) { for (const q of Object.values(queues)) { const i = q.indexOf(c); if (i >= 0) q.splice(i, 1); } c.queue = null; }
 
 function play(c, mode) {
-  if (!MODES[mode]) mode = 'ffa';
+  if (!MODES[mode] || mode === 'sandbox') mode = 'war';
   leaveRoom(c);
-  if (mode === 'ffa') {
-    const room = [...rooms.values()].find(r => !r.priv && r.mode === 'ffa' && r.clients.size < r.max) || makeRoom({ mode: 'ffa' });
+  if (mode === 'ffa' || mode === 'war') {   // open rooms: join one with space (bots fill the rest)
+    const room = [...rooms.values()].find(r => !r.priv && r.mode === mode && r.clients.size < r.max) || makeRoom({ mode });
     return joinRoom(c, room);
   }
   c.queue = mode; c.queuedAt = Date.now(); queues[mode].push(c);

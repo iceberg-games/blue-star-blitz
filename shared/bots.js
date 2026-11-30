@@ -105,7 +105,7 @@ export class BotBrain {
       const d = Math.hypot(this.target.p.x - me.p.x, this.target.p.z - me.p.z);
       const ideal = w.id === 'sniper' ? 28 : w.id === 'shotgun' ? 7 : w.id === 'pistol' ? 14 : 12;
       // tactical extras: lob a frag at mid range (trench war), knife at arm's length
-      if (sim.cfg.mode === 'war' && d > 9 && d < 44 && (me.nades ?? 2) > 0 && Math.random() < 0.03) {
+      if (sim.map?.custom === 'trenches' && d > 9 && d < 44 && (me.nades ?? 2) > 0 && Math.random() < 0.03) {
         const h = Math.sqrt(d * 10) * rand(0.92, 1.05), o = [me.p.x, me.p.y + 2.1, me.p.z], t = this.target.p, ux = (t.x - o[0]) / d, uz = (t.z - o[2]) / d;
         sim.grenade(me.id, o, [ux * h, h, uz * h]);          // ~45 degree lob (g = 20)
       }
