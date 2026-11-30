@@ -82,7 +82,7 @@ export class Sandbox {
   }
   buildShredder(g, steel, dark, warn, blue) {
     const sh = new THREE.Group(); sh.position.copy(SHRED); g.add(sh); this.shredder = sh;
-    const D = SB.pit.depth, wallM = MAT({ color: '#4a4f55', roughness: 0.7, metalness: 0.4, side: THREE.DoubleSide });
+    const D = SB.pit.depth, wallM = MAT({ color: '#7b828a', roughness: 0.6, metalness: 0.4, side: THREE.DoubleSide, emissive: '#1a1c20' });
     for (const [x, z, ry] of [[0, -PIT, 0], [0, PIT, 0], [-PIT, 0, Math.PI / 2], [PIT, 0, Math.PI / 2]]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(2 * PIT, D), wallM); w.position.set(x, -D / 2, z); w.rotation.y = ry; sh.add(w); }
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * PIT, 2 * PIT), MAT({ color: '#2a2224', roughness: 0.4 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -D + 0.01; sh.add(floor);
     // grate under the rollers
