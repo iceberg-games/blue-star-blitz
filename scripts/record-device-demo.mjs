@@ -9,7 +9,7 @@ const dir = `/tmp/${which}-frames`; fs.rmSync(dir, { recursive: true, force: tru
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: 960, height: 540 } }); p.on('pageerror', e => console.error('pageerror', e.message));
 await p.goto(`${BASE}/?offline&nowarn&desktop&capture&novm&quality=${Q}`); await p.waitForFunction(() => window.__game?.step);
-await p.addStyleTag({ content: '#hud,#hotbar,#sandbox-hud,#crosshair,#toast{display:none!important}' });
+await p.addStyleTag({ content: '#hud,#hotbar,#sandbox-hud,#crosshair,#toast,#sb-skip{display:none!important}' });
 await p.evaluate((w) => {
   const g = window.__game; g.enterSandbox(); g.step(5); const L = g.local; L.view = 'fp'; g.selectSlot(L.guns.length + 2);
   window.__sfxLog = []; window.__f = 0; const fs0 = g.fx.sound; g.fx.sound = (k, pos) => { window.__sfxLog.push([window.__f, k]); fs0(k, pos); };
