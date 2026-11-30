@@ -28,3 +28,7 @@ Deploy: tag backup-live-pre-megamachine on origin/main, push HEAD:main, live che
 - 9:25 PM: closer station cameras, brain-claw lift fix, candy lands outside the glass. Colin t763u: progress clip
   /workspace/r6shooter-media/mega-machine-progress.mp4 (MONTAGE=1 record-mega-demo: travel skipped, stations 1-6
   trimmed to 3.5 s, sim + finale full). Don't deploy until told. Then full clip (no MONTAGE) -> mega-machine-demo.mp4.
+- 9:50 PM: DEPLOYED bfa1e4d to main (backup tag backup-live-pre-megamachine = 7826ca4). Pages run success; live bundle
+  has the Mega Machine. Live checks: smoke-mega (QUICK) all real checks PASS, live-smoke-tactical ALL PASS;
+  local smoke-sandbox-map ALL PASS. Full clip recording started: /workspace/r6shooter-media/mega-machine-demo.mp4
+  (node scripts/record-mega-demo.mjs, log /tmp/rec-full.log, ~12 min).
