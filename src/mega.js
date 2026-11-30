@@ -378,8 +378,8 @@ export class Mega {
     const bw = r.brain.getWorldPosition(V());
     if (t < 2.0) { const k = ease(c01((t - 0.3) / 1.2)); this.reach(c, bw, k, k > 0.95 ? 0.2 : 0.9); }
     if (this.ev(r, 'c', t, 1.6)) { this.sound('clamp', bw); this.sound('hit', bw); r.dead = true; r.stats.dead = true; }
-    if (t >= 1.6 && !r.brainHeld) { r.brainHeld = true; this.scene.attach(r.brain); c.hand.attach(r.brain); r.extra.push(r.brain); fx.spray(head, V(0, 1, 0), 20); }
-    if (t >= 1.6 && t < 3.2) { const up = ease(c01((t - 1.8) / 0.9)); this.reach(c, bw.clone().lerp(head.clone().add(V(0, 1.2, 0)), 0), 1 - up * 0.6, 0.1); }
+    if (t >= 1.6 && !r.brainHeld) { r.brainHeld = true; r.grabAt = bw.clone(); this.scene.attach(r.brain); c.hand.attach(r.brain); r.extra.push(r.brain); fx.spray(head, V(0, 1, 0), 20); }
+    if (t >= 1.6 && t < 4.8) { const up = ease(c01((t - 1.8) / 0.9)); this.reach(c, r.grabAt.clone().add(V(0, up * 1.1, 0)), 1, 0.1); }
     // squish (3.2-4.6)
     if (t >= 3.2 && t < 4.8) {
       const k = ease(c01((t - 3.2) / 1.2)); r.brain.scale.set(0.95 + k * 0.6, 0.75 * (1 - k * 0.8), 1.1 + k * 0.5); this.setClaw(c, c.ext, -0.2 * k);
@@ -403,12 +403,12 @@ export class Mega {
     const light = new THREE.PointLight('#ff5fb0', 1.2, 4); g.add(light);
     const S = this.st[9], start = S.g.localToWorld(V(2.6, 3.0, 2.6));
     g.position.copy(start); this.scene.add(g);
-    this.candies.push({ mesh: g, v: V(0, 1.5, 2.2), rest: false, at: this.t });
+    this.candies.push({ mesh: g, v: V(0, 1.5, 3.6), rest: false, at: this.t });
     this.sound('clamp', start);
   }
   updateCandy(c, dt) {
     const m = c.mesh; m.rotation.y += dt * 2;
-    if (!c.rest) { c.v.y -= 20 * dt; m.position.addScaledVector(c.v, dt); if (m.position.y <= 0.25) { m.position.y = 0.25; if (Math.abs(c.v.y) > 2) { c.v.y *= -0.35; c.v.x *= 0.5; c.v.z *= 0.5; } else c.rest = true; } }
+    if (!c.rest) { c.v.y -= 20 * dt; m.position.addScaledVector(c.v, dt); if (m.position.y <= 0.25) { m.position.y = 0.25; if (Math.abs(c.v.y) > 2) { c.v.y *= -0.35; c.v.x *= 0.5; c.v.z *= 0.5; } else { c.rest = true; m.position.z = Math.max(m.position.z, M.candy[1] - 0.3); } } }
     else m.position.y = 0.3 + Math.sin(this.t * 3) * 0.06;
   }
   /** Player at p: eat a candy within reach. Returns true if one was eaten. */
@@ -426,11 +426,11 @@ export class Mega {
     } else if (!r || r.phase === 'fly' || r.phase === 'poofed') { look = f.clone(); pos = f.clone().add(V(-4, 3, 4)); }
     else {
       const { d } = pathAt(r.s), sd = side(d), st = r.phase === 'station', idx = r.idx;
-      const close = st && idx >= 7 ? 1 : 0, dist = st ? (idx >= 8 ? 3.4 : 4.4) : 6.2;
+      const close = st && idx >= 7 ? 1 : 0, dist = st ? (idx >= 7 ? 2.7 : 3.5) : 5.6;
       look = f.clone(); if (st && idx >= 8) look = (this.wp(r.d.av, 'head', 0.05) || f).clone();
       if (st && idx === 9 && r.pt > 4.8) look = this.st[9].press.getWorldPosition(V()).add(V(0, -1.5, 1.5));
       if (st && idx === 9 && r.pt > 7.6) look = this.candies.length ? this.candies[this.candies.length - 1].mesh.position.clone() : look;
-      pos = f.clone().addScaledVector(sd, dist).add(V(0, st ? 2.2 + close * 0.4 : 3.4, 0)).addScaledVector(d, st ? -1.2 : -3.5);
+      pos = f.clone().addScaledVector(sd, dist).add(V(0, st ? 1.9 - close * 0.2 : 3.0, 0)).addScaledVector(d, st ? -1.2 : -3.5);
       if (st && idx === 9 && r.pt > 7.0) pos = V(this.st[9].c.x - 1.5, 2.6, this.st[9].c.z + 8);
     }
     const a = 1 - Math.pow(0.02, dt);

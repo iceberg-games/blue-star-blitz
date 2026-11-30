@@ -25,3 +25,6 @@ Deploy: tag backup-live-pre-megamachine on origin/main, push HEAD:main, live che
   (QUICK=1 skips the 100 s real-time run). Run length ~103 s.
   NEXT: look at /tmp/mega-shots, polish, run smoke-sandbox-map + smoke-sandbox, record scripts/record-mega-demo.mjs,
   commit, tag backup-live-pre-megamachine (origin/main), push HEAD:main, live checks.
+- 9:25 PM: closer station cameras, brain-claw lift fix, candy lands outside the glass. Colin t763u: progress clip
+  /workspace/r6shooter-media/mega-machine-progress.mp4 (MONTAGE=1 record-mega-demo: travel skipped, stations 1-6
+  trimmed to 3.5 s, sim + finale full). Don't deploy until told. Then full clip (no MONTAGE) -> mega-machine-demo.mp4.
