@@ -62,7 +62,7 @@ export class Mega {
       const sg = new THREE.Group(); sg.position.set(cx, 0, cz); sg.rotation.y = X ? 0 : Math.PI / 2; g.add(sg);   // station local frame: belt along local x
       this.st.push({ g: sg, c: V(cx, 0, cz), H, w, len });
     });
-    this.buildStations(); this.buildDream();
+    this.buildStations(); this.dress(); this.buildDream();
     g.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
   }
   label(text, p, w = 4, h = 0.75) {
@@ -78,15 +78,15 @@ export class Mega {
       B(0.25, 1.4, 0.25, steel, 0, 0.75, 0, plate); S[0].plate = plate; }
     // 2 SCALPEL SPIDER: a hub with 4 jointed blade arms
     { const g = S[1].g, hub = new THREE.Group(); hub.position.y = 3.1; g.add(hub); B(0.5, 0.4, 0.5, hz, 0, 0, 0, hub); S[1].arms = [];
-      for (let i = 0; i < 4; i++) { const a = new THREE.Group(); a.rotation.y = i * Math.PI / 2; hub.add(a); const up = new THREE.Group(); up.position.x = 0.25; a.add(up); B(1.0, 0.07, 0.07, steel, 0.5, 0, 0, up); const lo = new THREE.Group(); lo.position.x = 1.0; up.add(lo); B(0.06, 0.9, 0.06, steel, 0, -0.45, 0, lo); const bl = B(0.02, 0.28, 0.12, blade, 0, -0.98, 0, lo); void bl; S[1].arms.push({ up, lo }); } S[1].hub = hub; }
+      for (let i = 0; i < 6; i++) { const a = new THREE.Group(); a.rotation.y = i * Math.PI / 3; hub.add(a); const up = new THREE.Group(); up.position.x = 0.25; a.add(up); B(1.0, 0.07, 0.07, steel, 0.5, 0, 0, up); const lo = new THREE.Group(); lo.position.x = 1.0; up.add(lo); B(0.06, 0.9, 0.06, steel, 0, -0.45, 0, lo); const bl = B(0.02, 0.28, 0.12, blade, 0, -0.98, 0, lo); void bl; S[1].arms.push({ up, lo }); } S[1].hub = hub; }
     // 3 HAMMER MILL: two big hammers on pivots
-    { const g = S[2].g; S[2].ham = [-0.9, 0.9].map((x) => { const p = new THREE.Group(); p.position.set(x, 3.1, -1.6); g.add(p); B(0.12, 0.12, 1.7, steel, 0, 0, 0.85, p); B(0.55, 0.55, 0.55, dark, 0, 0, 1.75, p); return p; }); }
+    { const g = S[2].g; S[2].ham = [-0.9, 0.9].map((x) => { const p = new THREE.Group(); p.position.set(x, 3.1, -1.6); g.add(p); B(0.12, 0.12, 1.7, steel, 0, 0, 0.85, p); B(0.8, 0.7, 0.7, dark, 0, 0, 1.75, p); for (let k = 0; k < 6; k++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.25, 6), blade); sp.position.set(-0.27 + (k % 3) * 0.27, -0.45, 1.6 + Math.floor(k / 3) * 0.3); sp.rotation.x = Math.PI; p.add(sp); } B(0.3, 0.3, 0.3, hz, 0, 0, 0, p); return p; }); }
     // 4 DRILL RIG: two drills on rails
-    { const g = S[3].g; S[3].drills = [-1, 1].map((s) => { const d = new THREE.Group(); d.position.set(s * 0.8, 2.9, 0); g.add(d); B(0.3, 0.5, 0.3, hz, 0, 0.25, 0, d); const bit = new THREE.Group(); d.add(bit); const cone = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.7, 8), blade); cone.rotation.x = Math.PI; cone.position.y = -0.35; bit.add(cone); const spiral = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 4, 12), blade); spiral.rotation.x = Math.PI / 2; spiral.position.y = -0.2; bit.add(spiral); return { d, bit }; }); B(2.6, 0.12, 0.2, steel, 0, 3.4, 0, g); }
+    { const g = S[3].g; S[3].drills = [-1, 1].map((s) => { const d = new THREE.Group(); d.position.set(s * 0.8, 2.9, 0); g.add(d); B(0.45, 0.8, 0.45, hz, 0, 0.4, 0, d); B(0.3, 0.2, 0.3, dark, 0, 0.9, 0, d); const bit = new THREE.Group(); d.add(bit); const cone = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.95, 10), blade); cone.rotation.x = Math.PI; cone.position.y = -0.47; bit.add(cone); const spiral = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 4, 12), blade); spiral.rotation.x = Math.PI / 2; spiral.position.y = -0.2; bit.add(spiral); return { d, bit }; }); B(2.6, 0.12, 0.2, steel, 0, 3.4, 0, g); }
     // 5 BONE BREAKER: four clamp arms that grab wrists/ankles and twist
-    { const g = S[4].g; S[4].clamps = [[1.1, 1], [1.1, -1], [-1.1, 1], [-1.1, -1]].map(([x, s]) => { const c = new THREE.Group(); c.position.set(x, 2.6, s * 1.4); g.add(c); B(0.12, 0.12, 0.9, steel, 0, 0, -s * 0.45, c); const jaw = B(0.22, 0.22, 0.22, red, 0, -0.1, -s * 0.95, c); void jaw; return c; }); }
+    { const g = S[4].g; S[4].clamps = [[1.1, 1], [1.1, -1], [-1.1, 1], [-1.1, -1]].map(([x, s]) => { const c = new THREE.Group(); c.position.set(x, 2.6, s * 1.4); g.add(c); B(0.12, 0.12, 0.9, steel, 0, 0, -s * 0.45, c); B(0.34, 0.34, 0.34, red, 0, -0.1, -s * 0.95, c); B(0.3, 0.4, 0.3, hz, 0, 0.2, 0, c); return c; }); }
     // 6 GUT REEL: a spool beside the belt + a chain of gut beads
-    { const g = S[5].g, sp = new THREE.Group(); sp.position.set(0, 1.9, -1.55); g.add(sp); const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.5, 18), steel); drum.rotation.x = Math.PI / 2; sp.add(drum); B(0.1, 1.9, 0.1, dark, 0, -0.95, 0, sp); S[5].spool = sp;
+    { const g = S[5].g, sp = new THREE.Group(); sp.position.set(0, 1.9, -1.55); g.add(sp); const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.7, 20), steel); drum.rotation.x = Math.PI / 2; sp.add(drum); B(0.1, 1.9, 0.1, dark, 0, -0.95, 0, sp); S[5].spool = sp;
       const gut = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 8, 6), mat({ color: '#d98a8a', roughness: 0.35, metalness: 0 }), 40); gut.count = 0; gut.frustumCulled = false; this.group.add(gut); S[5].gut = gut; }
     // 7 SIMULATION: VR headset on cables
     { const g = S[6].g, hs = new THREE.Group(); hs.position.y = 3.2; g.add(hs); const shell = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), mat({ color: '#e8ecef', metalness: 0.3 })); hs.add(shell);
@@ -104,6 +104,23 @@ export class Mega {
     { const g = S[9].g; S[9].bclaw = this.claw(g, V(-1.2, 4.3, 0));
       const press = new THREE.Group(); press.position.set(2.6, 4.0, 1.6); g.add(press); B(1.3, 1.0, 1.3, mat({ color: '#e04f9a', metalness: 0.3 }), 0, 0, 0, press); B(0.9, 0.14, 0.9, steel, 0, 0.6, 0, press); S[9].press = press;
       const chute = B(0.6, 0.12, 2.4, steel, 2.6, 2.8, 3.6, g); chute.rotation.x = 0.55; this.label('CANDY', V(S[9].c.x + 2.6, 5.0, S[9].c.z + 1.6), 2.2, 0.6); }
+  }
+  /** Heavy machine dressing on the far side of stations 1-6: gantry, hazard back panel, hydraulic rams, warning lamp. */
+  dress() {
+    const { steel, dark } = this.m, B = this.box;
+    const c = document.createElement('canvas'); c.width = 128; c.height = 32; const x = c.getContext('2d'); x.fillStyle = '#1b1b1b'; x.fillRect(0, 0, 128, 32); x.fillStyle = '#e3b11f'; for (let i = -2; i < 10; i++) { x.beginPath(); x.moveTo(i * 16, 32); x.lineTo(i * 16 + 8, 32); x.lineTo(i * 16 + 24, 0); x.lineTo(i * 16 + 16, 0); x.fill(); }
+    const hzT = new THREE.CanvasTexture(c); hzT.wrapS = THREE.RepeatWrapping; hzT.repeat.set(3, 1);
+    const panel = new THREE.MeshStandardMaterial({ map: hzT, roughness: 0.7 }), grime = mat({ color: '#3c4148', metalness: 0.6, roughness: 0.6 });
+    this.lamps = [];
+    this.st.slice(0, 6).forEach((S, i) => {
+      const { d } = pathAt(M.ch[i][6]), sw = side(d), loc = S.g.worldToLocal(S.c.clone().add(sw)), f = loc.z > 0 ? -1 : 1, g = S.g, H = S.H;
+      for (const px of [-2.7, 2.7]) { B(0.3, H + 0.6, 0.3, dark, px, (H + 0.6) / 2, f * 1.85, g); B(0.5, 0.2, 0.5, steel, px, 0.1, f * 1.85, g); }
+      B(5.7, 0.35, 0.35, dark, 0, H + 0.45, f * 1.85, g); B(5.7, 0.3, 3.9, grime, 0, H + 0.2, 0, g);
+      const pn = B(4.8, 1.1, 0.08, panel, 0, 1.75, f * 1.95, g); pn.castShadow = false;
+      for (const px of [-1.7, 1.7]) { const ram = B(0.16, 1.5, 0.16, steel, px, 2.6, f * 1.6, g); ram.rotation.x = f * 0.35; B(0.24, 0.7, 0.24, dark, px, 3.2, f * 1.75, g).rotation.x = f * 0.35; }
+      for (let k = 0; k < 3; k++) { const cab = new THREE.Mesh(new THREE.TorusGeometry(0.5 + k * 0.12, 0.025, 4, 12, Math.PI), dark); cab.position.set(-1 + k * 0.9, H + 0.35, f * 1.6); cab.rotation.x = Math.PI; g.add(cab); }
+      const lm = new THREE.MeshBasicMaterial({ color: '#5a1010' }), lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.26, 12), lm); lamp.position.set(2.7, H + 0.8, f * 1.85); g.add(lamp); this.lamps.push({ m: lm, i });
+    });
   }
   /** A roof claw: telescoping rod + 3 fingers; returns { root, rod, hand, fingers, home }. */
   claw(parent, at) {
@@ -169,6 +186,7 @@ export class Mega {
     this.t += dt; if (!this.group) return;
     const moving = this.run && this.run.phase === 'move';
     for (const t of this.beltTex) t.offset.y -= dt * (moving ? SPEED / 1.2 : 0.15);
+    for (const L of this.lamps || []) { const on = this.run?.idx === L.i && this.run.phase === 'station'; L.m.color.set(on && Math.sin(this.t * 14) > 0 ? '#ff2a1a' : '#5a1010'); }
     this.st[1].hub.rotation.y += dt * (this.run?.idx === 1 && this.run.phase === 'station' ? 2.4 : 0.3);
     for (const c of this.candies) this.updateCandy(c, dt);
     if (this.run) this.updateRun(dt, fast);
@@ -428,9 +446,10 @@ export class Mega {
       const { d } = pathAt(r.s), sd = side(d), st = r.phase === 'station', idx = r.idx;
       const close = st && idx >= 7 ? 1 : 0, dist = st ? (idx >= 7 ? 2.7 : 3.5) : 5.6;
       look = f.clone(); if (st && idx >= 8) look = (this.wp(r.d.av, 'head', 0.05) || f).clone();
+      pos = f.clone().addScaledVector(sd, dist).add(V(0, st ? 1.9 - close * 0.2 : 3.0, 0)).addScaledVector(d, st ? -1.2 : -3.5);
+      if (st && idx >= 8 && !(idx === 9 && r.pt > 4.8)) { const hd = this.wp(r.d.av, 'head', 0.05) || f; look = hd.clone().add(V(0, idx === 9 && r.pt > 1.6 ? Math.min(1, (r.pt - 1.6) / 1.5) * 0.7 : 0, 0)); pos = hd.clone().addScaledVector(sd, 1.6).add(V(0, 1.25, 0)).addScaledVector(d, -0.9); }
       if (st && idx === 9 && r.pt > 4.8) look = this.st[9].press.getWorldPosition(V()).add(V(0, -1.5, 1.5));
       if (st && idx === 9 && r.pt > 7.6) look = this.candies.length ? this.candies[this.candies.length - 1].mesh.position.clone() : look;
-      pos = f.clone().addScaledVector(sd, dist).add(V(0, st ? 1.9 - close * 0.2 : 3.0, 0)).addScaledVector(d, st ? -1.2 : -3.5);
       if (st && idx === 9 && r.pt > 7.0) pos = V(this.st[9].c.x - 1.5, 2.6, this.st[9].c.z + 8);
     }
     const a = 1 - Math.pow(0.02, dt);
