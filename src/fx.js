@@ -262,7 +262,7 @@ export class FX {
     if (!this.gore) return;
     for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(this.dropGeo || (this.dropGeo = new THREE.SphereGeometry(1, 8, 6)), this.bloodMat.clone());
-      const r = rand(0.02, 0.045); m.scale.set(r, r * 1.5, r); m.position.copy(p).add(new THREE.Vector3(rand(-0.2, 0.2), 0, rand(-0.2, 0.2)));
+      const r = rand(0.025, 0.06) * (this.dropScale || 1); m.scale.set(r, r * 1.5, r); m.position.copy(p).add(new THREE.Vector3(rand(-0.2, 0.2), 0, rand(-0.2, 0.2)));
       const v = up.clone().multiplyScalar(rand(1.5, 3.6)).add(new THREE.Vector3(rand(-0.8, 0.8), 0, rand(-0.8, 0.8)));
       const floor = this.floorY(p.x, p.y, p.z);
       this.add(m, 2.5, (it, dt) => {
@@ -297,15 +297,50 @@ export class FX {
     const piece = new THREE.Group(); piece.position.copy(wp); piece.quaternion.copy(wq); piece.scale.copy(ws);
     bone.position.set(0, 0, 0); bone.quaternion.identity(); piece.add(bone);
     this.woundCap(bone, w, d, 0, -facing, 0.1);
+    if (boneName === 'head') this.spine(bone);                       // the spinal cord comes off with the head
+    else { this.boneStub(stump, w, facing); this.boneStub(bone, w, -facing, true); }
     const out = dir.clone().setY(0).normalize();
     const v = out.multiplyScalar(rand(3, 5) * force).add(new THREE.Vector3(rand(-1, 1), rand(3, 5.5) * force, rand(-1, 1)));
     this.chunk(piece, v, { bleed: true, half: 0.08 });
     stump.getWorldPosition(wp);
     const up = new THREE.Vector3(0, facing, 0).applyQuaternion(stump.getWorldQuaternion(wq)).add(new THREE.Vector3(0, 0.5, 0)).normalize();
     this.spray(wp, up, 16); this.splatter(wp, dir, 14, 1.3); this.decals(wp, dir, 4);
-    for (let i = 1; i <= 8; i++) this.later(i * 0.12, () => { if (stump.parent) { stump.getWorldPosition(wp); this.spray(wp, up, 3); } });
-    this.bleed(stump, 30, 0.18); this.bleed(bone, 12, 0.35);
+    for (let i = 1; i <= 14; i++) this.later(i * 0.16, () => { if (stump.parent) { stump.getWorldPosition(wp); up.set(0, facing, 0).applyQuaternion(stump.getWorldQuaternion(wq)).add(new THREE.Vector3(0, 0.5, 0)).normalize(); this.spray(wp, up, i % 2 ? 6 : 2); } });   // arterial pulses
+    this.bleed(stump, 40, 0.16); this.bleed(bone, 20, 0.3);
+    this.sound?.('sever', wp);
     return piece;
+  }
+  /** Bone end sticking out of a cut face (pale bone with a red marrow core). `piece`: on the flying part. */
+  boneStub(parent, w, facing, piece = false) {
+    this._boneM ||= new THREE.MeshStandardMaterial({ color: '#e8e0c8', roughness: 0.55 });
+    this._marrowM ||= new THREE.MeshStandardMaterial({ color: '#7d0c0c', roughness: 0.4 });
+    const len = piece ? 0.035 : 0.05, r = w * 0.22;
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.15, len, 10), this._boneM); b.position.y = facing * len / 2; parent.add(b);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 10, 6), this._boneM); knob.position.y = facing * len; knob.scale.y = 0.5; parent.add(knob);
+    const mar = new THREE.Mesh(new THREE.CircleGeometry(r * 0.55, 10), this._marrowM); mar.position.y = facing * (len + r * 0.5 + 0.001); mar.rotation.x = facing > 0 ? -Math.PI / 2 : Math.PI / 2; parent.add(mar);
+    return b;
+  }
+  /** Spinal cord: a bloody chain of vertebrae hanging from a severed head (in the head bone's space, meters). */
+  spine(headBone) {
+    this._boneM ||= new THREE.MeshStandardMaterial({ color: '#e8e0c8', roughness: 0.55 });
+    const disc = new THREE.MeshStandardMaterial({ color: '#a0121a', roughness: 0.35, emissive: '#2a0000' }), cord = new THREE.MeshStandardMaterial({ color: '#c9a0a0', roughness: 0.4 });
+    let parent = headBone, y = 0.0; const chain = [];
+    for (let i = 0; i < 9; i++) {
+      const seg = new THREE.Group(); seg.position.set(0, y, i === 0 ? -0.01 : 0); seg.rotation.x = 0.12 + Math.random() * 0.1; seg.rotation.z = (Math.random() - 0.5) * 0.15; parent.add(seg);
+      const r = 0.024 - i * 0.0012;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.026, 10), this._boneM); body.position.y = -0.016; seg.add(body);
+      const proc = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.018, 0.03), this._boneM); proc.position.set(0, -0.016, -r - 0.01); seg.add(proc);   // spinous process
+      for (const s of [-1, 1]) { const tp = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.01, 0.01), this._boneM); tp.position.set(s * (r + 0.008), -0.016, -0.004); seg.add(tp); }
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.02, r * 1.02, 0.007, 10), disc); d.position.y = -0.032; seg.add(d);
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.036, 6), cord); c.position.set(0, -0.016, -r * 0.55); seg.add(c);
+      if (Math.random() < 0.6) { const streak = new THREE.Mesh(new THREE.BoxGeometry(r * 0.8, 0.03, 0.004), disc); streak.position.set((Math.random() - 0.5) * r, -0.016, r + 0.001); seg.add(streak); }
+      chain.push(seg); parent = seg; y = -0.036;
+    }
+    // flesh tatters + blood at the top of the cord, and the cord swings as the head tumbles
+    const tatter = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), disc); tatter.scale.set(1.3, 0.6, 1); tatter.position.y = -0.01; headBone.add(tatter);
+    let t = 0; this.add(new THREE.Object3D(), 25, (it, dt) => { t += dt; chain.forEach((sg, i) => { sg.rotation.x = 0.12 + Math.sin(t * 9 - i * 0.8) * 0.12 * Math.exp(-t * 0.5); }); });
+    const tip = new THREE.Object3D(); chain[chain.length - 1].add(tip); tip.position.y = -0.036; this.bleed(tip, 15, 0.2);
+    return chain;
   }
   /** Soldier hit-zone damage. */
   damageSoldier(av, zone, dir) {
@@ -322,14 +357,36 @@ export class FX {
       for (let i = 1; i <= 6; i++) this.later(i * 0.15, () => { if (cap.parent) { cap.getWorldPosition(wp); this.spray(wp, new THREE.Vector3(0, 1, 0), 4); } });
       this.bleed(cap, 30, 0.2); return;
     }
+    if (zone === 'body' || zone === 'torso') return this.torsoShot(av, dir);
     if (zone === 'head') return this.sever(av, 'head', dir, { w: 0.11, d: 0.11, facing: 1, force: 1.3 });
     if (zone === 'armL' || zone === 'armR') return this.sever(av, 'fore' + zone[3], dir, { w: 0.085, d: 0.085 });
     if (zone === 'uarmL' || zone === 'uarmR') return this.sever(av, 'arm' + zone[4], dir, { w: 0.1, d: 0.1 });
     if (zone === 'legL' || zone === 'legR') return this.sever(av, 'shin' + zone[3], dir, { w: 0.11, d: 0.11 });
     if (zone === 'thighL' || zone === 'thighR') return this.sever(av, 'leg' + zone[5], dir, { w: 0.14, d: 0.14 });
   }
+  /** Torso hit on a soldier: entry wound with a soaked stain, exit spray out the back and heavy splatter on walls behind. */
+  torsoShot(av, dir, { at = null } = {}) {
+    if (!this.gore) return;
+    const d = dir.clone().normalize(), torso = av.bones.torso; torso.updateMatrixWorld(true);
+    const hole = this.stain(torso, new THREE.Vector3(rand(-0.06, 0.06), rand(0.22, 0.42), 0.13), 0.05);
+    const wp = new THREE.Vector3(); hole.getWorldPosition(wp);
+    const back = wp.clone().addScaledVector(d, 0.35);
+    this.spray(back, d.clone().setY(0.25).normalize(), 22); this.splatter(back, d, 16, 1.4); this.spray(wp, d.clone().negate().setY(0.4).normalize(), 6);
+    this.decals(back, d, 9); this.decals(back, d.clone().setY(-0.5).normalize(), 3);
+    this.bleed(hole, 40, 0.2); this.sound?.('hit', wp);
+    return hole;
+  }
+  /** Blood-soaked entry wound on a part (local position, meters): dark hole + spreading stain on the uniform. */
+  stain(bone, lp, size = 0.04) {
+    const g = new THREE.Group(); g.position.copy(lp); g.lookAt(new THREE.Vector3(lp.x * 3, lp.y, lp.z * 3)); bone.add(g);
+    const st = new THREE.Mesh(new THREE.CircleGeometry(size, 14), new THREE.MeshStandardMaterial({ color: '#4a0606', roughness: 0.3, transparent: true, opacity: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
+    st.position.z = 0.004; st.scale.setScalar(0.3); g.add(st);
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(size * 0.35, 8, 6), new THREE.MeshStandardMaterial({ color: '#1a0000', roughness: 0.2 })); hole.position.z = 0.002; hole.scale.z = 0.4; g.add(hole);
+    this.add(new THREE.Object3D(), 3, (it, dt, k) => { st.scale.setScalar(0.3 + (1 - k) * 0.9); });
+    return g;
+  }
   damage(av, zone, dir) {
-    if (av.isSoldier) { if (this.gore && zone && zone !== 'body') this.damageSoldier(av, zone, dir); return; }
+    if (av.isSoldier) { if (this.gore && zone) this.damageSoldier(av, zone, dir); return; }
     if (!this.gore || !zone || zone === 'body' || zone === 'head') return;
     const wp = new THREE.Vector3(), up = new THREE.Vector3();
     if (zone === 'top') {
@@ -397,11 +454,11 @@ export class FX {
     const map = this.getMap();
     for (let i = 0; i < count; i++) {
       const d = dir.clone().add(new THREE.Vector3(rand(-0.35, 0.35), rand(-0.5, 0.2), rand(-0.35, 0.35))).normalize();
-      const h = rayWorldHit(map, p.toArray(), d.toArray(), 5); if (!h) continue;
+      const h = rayWorldHit(map, p.toArray(), d.toArray(), 8); if (!h) continue;
       const n = new THREE.Vector3(...h.n), at = p.clone().addScaledVector(d, h.t).addScaledVector(n, 0.012);
       const sp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: this.splatTex[i % 5], transparent: true, depthWrite: false, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -3 }));
       sp.position.copy(at); sp.lookAt(at.clone().add(n)); sp.rotateZ(Math.random() * 6.28);
-      const s = rand(0.35, 0.8) * (1 - h.t / 7); sp.scale.setScalar(0.01); this.mess.add(sp);
+      const s = rand(0.4, 0.95) * (1 - h.t / 10); sp.scale.setScalar(0.01); this.mess.add(sp);
       this.add(sp, 14, (it, dt, k) => { const t = it.max - it.life; sp.scale.setScalar(s * Math.min(1, t * 8)); sp.material.opacity = Math.min(1, k * 4); }, () => this.mess.delete(sp));
     }
   }
@@ -558,9 +615,11 @@ export class FX {
   woundMark(av, zone, dir) {
     if (!this.gore || !av?.bones) return;
     const bone = this._partBone(av, zone); bone.updateMatrixWorld(true);
-    const hole = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), this.bloodMat); hole.position.set(rand(-0.04, 0.04), -0.12, 0.06); bone.add(hole);
+    const torso = bone === av.bones.torso, head = bone === av.bones.head;
+    const hole = this.stain(bone, torso ? new THREE.Vector3(rand(-0.08, 0.08), rand(0.15, 0.42), 0.14) : head ? new THREE.Vector3(0.05, 0.15, 0.08) : new THREE.Vector3(rand(-0.02, 0.02), -0.12, 0.06), torso ? 0.05 : 0.035);
     const wp = new THREE.Vector3(); hole.getWorldPosition(wp);
-    this.spray(wp, new THREE.Vector3(...dir).setY(0.3).normalize(), 10); this.splatter(wp, new THREE.Vector3(...dir), 8, 1); this.decals(wp, new THREE.Vector3(...dir), 2);
+    this.spray(wp, new THREE.Vector3(...dir).setY(0.3).normalize(), 14); this.splatter(wp, new THREE.Vector3(...dir), 10, 1.1); this.decals(wp, new THREE.Vector3(...dir), 4);
+    this.sound?.('hit', wp);
     this.bleed(hole, 40, 0.3);
   }
 

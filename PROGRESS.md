@@ -91,3 +91,6 @@ Started 5:24 PM Phoenix, 2026-11-29 (Colin t712u + t713u). Leave-off points:
   [J] med kits + crutches (hotbar, heal times, bots)  [K] tests + demo video.
 - Voice transcript (faster-whisper medium.en, word timings): 0.00-2.22 "Wait, what are you doing with me in here?" |
   2.86-4.68 "Wait, what? What am I doing?" | 5.14-5.54 "Stop!" | 6.56-7.62 "Ow, that hurts!" (8.1 s file)
+- 5:33 PM more scope: [L] fall damage by height (big falls break legs)  [M] stormy dark overcast lighting, soft shadows,
+  fog, wet specular, bunker lights  [N] real rain: streaks, splashes, rain ambient (muffled in bunker), puddles grow
+  over the match  [O] crouch below the trench parapet (hitbox + camera), bots crouch for cover.
