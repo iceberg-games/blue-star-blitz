@@ -3,6 +3,7 @@
 // dark red floor drip cylinders, ragdolls, coin sparkles. Everything is small and fades in a few seconds.
 import * as THREE from 'three';
 import { rayWorld, rayWorldHit } from '../shared/physics.js';
+import { SoldierRagdoll } from './ragdoll.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -170,6 +171,7 @@ export class FX {
    * and its limbs flop with damped springs. Spawns splatter bursts + drips in sequence along the fall.
    */
   ragdoll(avatar, dir, onDone, { zone = 'body', heavy = false } = {}) {
+    if (avatar.isSoldier) return this.ragdollSoldier(avatar, dir, onDone, { zone, heavy });
     const root = avatar.root;
     const d = new THREE.Vector3(dir?.[0] || 0, 0, dir?.[2] || 1); if (d.lengthSq() < 1e-4) d.set(0, 0, 1); d.normalize();
     const vel = d.clone().multiplyScalar(rand(2.5, 4)).setY(rand(1.5, 2.6));
@@ -208,6 +210,24 @@ export class FX {
     // floor drips under and around where they fall (staggered so it looks like dripping)
     const base = root.position.clone().addScaledVector(d, 1.3);
     for (let i = 0; i < 7; i++) this.later((150 + i * rand(120, 260)) / 1000, () => this.drip(base.x + rand(-0.8, 0.8), base.y + 0.5, base.z + rand(-0.8, 0.8)));
+  }
+
+  /** Soldier ragdoll: jointed verlet skeleton (src/ragdoll.js) collapses naturally; blood bursts, pool, drips. */
+  ragdollSoldier(av, dir, onDone, { zone = 'body', heavy = false } = {}) {
+    const d = new THREE.Vector3(dir?.[0] || 0, 0, dir?.[2] || 1); if (d.lengthSq() < 1e-4) d.set(0, 0, 1); d.normalize();
+    this.damage(av, zone, d);
+    const rd = new SoldierRagdoll(av, (x, y, z) => this.floorY(x, y, z), d.clone().multiplyScalar(heavy ? 4 : 2.2).setY(heavy ? 2 : 0.6));
+    av.ragdoll = rd; this.mess.add(av.root);
+    let burstT = 0.05, bursts = 0, pooled = false, dripT = 0, t = 0;
+    this.add(new THREE.Object3D(), 40, (it, dt, k) => {
+      t += dt; const sub = Math.max(1, Math.ceil(dt / (1 / 60)));
+      if (rd.rest < 1.5) for (let i = 0; i < sub; i++) rd.step(dt / sub);
+      const chest = rd.chest();
+      burstT -= dt; if (bursts < 5 && burstT <= 0) { bursts++; burstT = rand(0.12, 0.22); this.splatter(chest, d, bursts === 1 ? 12 : 4, bursts === 1 ? 1.3 : 0.8); }
+      if (!pooled && t > 1.0) { pooled = true; this.pool(chest.x, chest.y, chest.z, heavy ? 1.6 : 1.1, 60); }
+      dripT -= dt; if (t < 2 && dripT <= 0) { dripT = rand(0.07, 0.13); this.droplet(chest); }
+      if (k < 0.15) av.allMats.forEach(m => { m.transparent = true; m.opacity = k / 0.15; });
+    }, () => { this.scene.remove(av.root); this.mess.delete(av.root); av.dispose(); onDone?.(); });
   }
 
   // ---------- stylized blocky damage (approved look: half-head-ref.jpg) ----------
@@ -347,7 +367,7 @@ export class FX {
     const wp = new THREE.Vector3();
     if (zone === 'top') {                                   // approved half-head look: helmet knocked off, head cut flat, flesh cap
       if (av.helmet?.parent) { av.helmet.getWorldPosition(wp); const hq = av.helmet.getWorldQuaternion(new THREE.Quaternion()); const hs = av.helmet.getWorldScale(new THREE.Vector3());
-        av.helmet.parent.remove(av.helmet); const h = new THREE.Group(); h.position.copy(wp); h.quaternion.copy(hq); h.scale.copy(hs); h.add(av.helmet); av.helmet.position.set(0, 0, 0);
+        av.helmet.userData.knocked = true; av.helmet.parent.remove(av.helmet); const h = new THREE.Group(); h.position.copy(wp); h.quaternion.copy(hq); h.scale.copy(hs); h.add(av.helmet); av.helmet.position.set(0, 0, 0);
         this.chunk(h, dir.clone().multiplyScalar(4).add(new THREE.Vector3(0, 5, 0)), { bleed: false, half: 0.1 }); }
       const hg = av.headGroup; for (const c of [...hg.children]) if (c !== av.meshes.head) c.visible = c.geometry?.type === 'CylinderGeometry' && c.position.y < 0;
       const head = av.meshes.head; head.scale.y *= 0.62; head.position.y -= 0.03;

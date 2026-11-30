@@ -5,7 +5,7 @@ import { store } from './store.js';
 import { $, esc, toast } from './ui.js';
 import { playClick } from './audio.js';
 
-const TABS = [['colors', 'Colors'], ['shirt', 'Shirts'], ['pants', 'Pants'], ['hat', 'Hats'], ['acc', 'Accessories'], ['charm', 'Gun charms']];
+const TABS = [['colors', 'Colors'], ['shirt', 'Uniforms'], ['pants', 'Pants'], ['hat', 'Headgear'], ['acc', 'Accessories'], ['charm', 'Gun charms']];
 let tab = 'colors';
 export function renderEditor(thumbs) {
   const look = getAvatarLook();
@@ -14,7 +14,7 @@ export function renderEditor(thumbs) {
   const g = $('ed-grid'); g.innerHTML = '';
   const set = (k, v) => { setAvatarLook({ ...getAvatarLook(), [k]: v }); playClick(); renderEditor(thumbs); };
   if (tab === 'colors') {
-    for (const [k, label, pal] of [['skin', 'Skin', COLORS.skin], ['torso', 'Shirt color', COLORS.cloth], ['legs', 'Pants color', COLORS.cloth]]) {
+    for (const [k, label, pal] of [['skin', 'Skin', COLORS.skin], ['torso', 'Uniform color (first = team camo)', COLORS.cloth], ['legs', 'Pants color', COLORS.cloth]]) {
       const l = document.createElement('div'); l.className = 'ed-label'; l.textContent = label; g.append(l);
       for (const c of pal) { const b = document.createElement('button'); b.className = 'ed-swatch' + (look[k] === c ? ' on' : ''); b.style.background = c; b.dataset.color = c; b.dataset.key = k; b.onclick = () => set(k, c); g.append(b); }
     }

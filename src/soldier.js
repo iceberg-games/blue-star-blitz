@@ -6,6 +6,7 @@
 // game's 2.62-unit player height; root stays at scale 1 (fx crush scales root).
 import * as THREE from 'three';
 import { buildCharm } from './cosmeticsModels.js';
+import { DEFAULT_TORSO } from '../shared/cosmetics.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const S = 2.62 / 1.8;           // meters -> game units
@@ -39,6 +40,37 @@ function patchTexture(kind) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; texCache.set(kind, t); return t;
 }
 const cap = (r, len) => new THREE.CapsuleGeometry(r, len, 6, 12);
+// avatar items -> uniform patterns (item ids kept so purchases carry over)
+const SHIRT_PATTERN = { shirt_plain: 'solid', shirt_stripe: 'tiger', shirt_star: 'multicam', shirt_hoodie: 'solid', shirt_camo: 'woodland', shirt_suit: 'digital' };
+const PANTS_PATTERN = { pants_plain: 'match', pants_jeans: 'denim', pants_camo: 'woodland', pants_shorts: 'match' };
+const shade = (hex, k) => { const c = new THREE.Color(hex); if (k > 1) c.lerp(new THREE.Color('#ffffff'), k - 1); else c.multiplyScalar(k); return '#' + c.getHexString(); };
+/** Uniform fabric texture: pattern over a palette derived from the chosen color (team default when no color). */
+function uniformTexture(pattern, color, team) {
+  const key = `u:${pattern}:${color}:${team}`; if (texCache.has(key)) return texCache.get(key);
+  const pal = color ? [color, shade(color, 0.72), shade(color, 1.25), shade(color, 0.85), shade(color, 0.5)] : TEAM[team].camo;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  let sd = 11; const r = () => ((sd = (sd * 9301 + 49297) % 233280) / 233280);
+  g.fillStyle = pattern === 'denim' ? '#3b5b8a' : pal[0]; g.fillRect(0, 0, 256, 256);
+  if (pattern === 'multicam' || pattern === 'woodland') {
+    const big = pattern === 'woodland' ? 1.8 : 1;
+    for (let layer = 1; layer < pal.length; layer++) for (let i = 0; i < (pattern === 'woodland' ? 14 : 26); i++) { g.fillStyle = pal[layer]; g.beginPath(); const x = r() * 256, y = r() * 256, n = 7; for (let k = 0; k <= n; k++) { const a = k / n * Math.PI * 2, rad = (6 + r() * 16) * big * (layer === pal.length - 1 ? 0.6 : 1); const px = x + Math.cos(a) * rad * 1.4, py = y + Math.sin(a) * rad; k ? g.lineTo(px, py) : g.moveTo(px, py); } g.fill(); }
+  } else if (pattern === 'tiger') {
+    for (let i = 0; i < 22; i++) { g.fillStyle = pal[1 + (i % 3 === 0 ? 3 : 0)]; const y = r() * 256, x = r() * 256, w = 40 + r() * 70; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + w * 0.3, y - 6, x + w * 0.7, y + 8, x + w, y); g.bezierCurveTo(x + w * 0.7, y + 5, x + w * 0.3, y + 10, x, y); g.fill(); }
+  } else if (pattern === 'digital') {
+    for (let i = 0; i < 900; i++) { g.fillStyle = pal[1 + Math.floor(r() * 4)]; g.fillRect(Math.floor(r() * 64) * 4, Math.floor(r() * 64) * 4, 4 * (1 + Math.floor(r() * 2)), 4); }
+  } else if (pattern === 'denim') {
+    for (let y = 0; y < 256; y += 2) { g.fillStyle = `rgba(255,255,255,${0.04 + r() * 0.05})`; g.fillRect(0, y, 256, 1); }
+  }
+  for (let i = 0; i < 2500; i++) { g.fillStyle = `rgba(0,0,0,${r() * 0.08})`; g.fillRect(r() * 256, r() * 256, 1.5, 1.5); }   // fabric speckle
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1.5, 1.5); t.anisotropy = 4;
+  texCache.set(key, t); return t;
+}
+function shemagh() {
+  if (texCache.has('shemagh')) return texCache.get('shemagh');
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#d8ccb0'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#4a4636';
+  for (let i = 0; i < 64; i += 8) { g.fillRect(i, 0, 2, 64); g.fillRect(0, i, 64, 2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1); texCache.set('shemagh', t); return t;
+}
 
 export class Soldier {
   constructor(look = {}) {
@@ -49,12 +81,12 @@ export class Soldier {
     const camo = camoTexture(team);
     const M = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o });
     this.mats = {
-      uniform: M({ map: camo }), gear: M({ color: T.gear, roughness: 0.9 }), gear2: M({ color: T.gear2, roughness: 0.9 }),
+      uniform: M({ map: camo }), pants: M({ map: camo }), gear: M({ color: T.gear, roughness: 0.9 }), gear2: M({ color: T.gear2, roughness: 0.9 }),
       helmet: M({ color: T.helmet, roughness: 0.75 }), boot: M({ color: T.boot, roughness: 0.8 }), glove: M({ color: T.glove, roughness: 0.8 }),
       skin: M({ color: '#c99a78', roughness: 0.6 }), lens: M({ color: '#3a2a12', roughness: 0.08, metalness: 0.7 }), metal: M({ color: '#3c3e38', roughness: 0.45, metalness: 0.6 }),
       patch: M({ map: patchTexture(T.patch), roughness: 0.8 }),
     };
-    this.mats.torso = this.mats.uniform; this.mats.legs = this.mats.uniform;   // fx/shred compat
+    this.mats.torso = this.mats.uniform; this.mats.legs = this.mats.pants;   // fx/shred compat
     this.allMats = Object.values(this.mats);
     this.bones = {}; this.meshes = {};
     const mesh = (geo, mat, parent, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
@@ -63,10 +95,10 @@ export class Soldier {
     // ---- legs (hip -> knee -> foot) ----
     for (const [s, n] of [[-1, 'L'], [1, 'R']]) {
       const leg = bone('leg' + n, hips, s * 0.1, 0, 0);
-      this.meshes['leg' + n] = mesh(cap(0.078, 0.3), this.mats.uniform, leg, 0, -0.22, 0);
+      this.meshes['leg' + n] = mesh(cap(0.078, 0.3), this.mats.pants, leg, 0, -0.22, 0);
       mesh(new THREE.BoxGeometry(0.11, 0.1, 0.06), this.mats.gear2, leg, 0, -0.43, 0.06);          // knee pad
       const shin = bone('shin' + n, leg, 0, -0.45, 0);
-      this.meshes['shin' + n] = mesh(cap(0.062, 0.3), this.mats.uniform, shin, 0, -0.2, 0);
+      this.meshes['shin' + n] = mesh(cap(0.062, 0.3), this.mats.pants, shin, 0, -0.2, 0);
       mesh(new THREE.CylinderGeometry(0.068, 0.072, 0.13, 12), this.mats.boot, shin, 0, -0.37, 0);    // boot shaft
       const foot = mesh(new THREE.BoxGeometry(0.11, 0.08, 0.27), this.mats.boot, shin, 0, -0.44, 0.05);
       mesh(new THREE.BoxGeometry(0.115, 0.025, 0.28), this.mats.gear2, shin, 0, -0.475, 0.05);        // sole
@@ -111,7 +143,7 @@ export class Soldier {
     mesh(new THREE.SphereGeometry(0.128, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), this.mats.helmet, helmet, 0, 0.012, -0.005).scale.set(1, 0.95, 1.08);
     mesh(new THREE.BoxGeometry(0.035, 0.035, 0.02), this.mats.metal, helmet, 0, 0.065, 0.125);
     for (const s of [-1, 1]) { mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 14), this.mats.gear2, helmet, s * 0.105, -0.015, -0.005).rotation.z = Math.PI / 2; mesh(new THREE.BoxGeometry(0.02, 0.06, 0.05), this.mats.gear, helmet, s * 0.11, 0.06, 0); }
-    const gog = new THREE.Group(); gog.position.set(0, 0.015, 0.085); headG.add(gog);
+    const gog = new THREE.Group(); gog.position.set(0, 0.015, 0.085); headG.add(gog); this.goggles = gog;
     mesh(new THREE.BoxGeometry(0.17, 0.055, 0.035), this.mats.gear2, gog);
     for (const s of [-1, 1]) { const l = mesh(new THREE.SphereGeometry(0.036, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), this.mats.lens, gog, s * 0.041, 0, 0.014); l.rotation.x = Math.PI / 2; l.scale.set(1.1, 0.35, 0.7); }
     mesh(new THREE.TorusGeometry(0.1, 0.008, 6, 24), this.mats.gear2, headG, 0, 0.015, 0).rotation.x = Math.PI / 2;   // goggle strap
@@ -129,6 +161,8 @@ export class Soldier {
     this.walk = 0; this.gun = null; this.recoil = 0; this.cos = {}; this.look = look; this.charm = null;
     this.gunMount = new THREE.Group(); torso.add(this.gunMount);
     this._mergeStatic();
+    this.cosHead = new THREE.Group(); headG.add(this.cosHead); this.cosTorso = new THREE.Group(); torso.add(this.cosTorso);
+    this._applyLook();
     this.carry = 1; this.disabled = {};   // carry = weapons carried (gait weight), disabled.armL etc.
     this._v = { t: new THREE.Vector3(), q: new THREE.Quaternion(), qi: new THREE.Quaternion(), u: new THREE.Vector3(), e: new THREE.Vector3(), f: new THREE.Vector3(), n: new THREE.Vector3(), down: new THREE.Vector3(0, -1, 0) };
     this.pose(0, {});
@@ -153,7 +187,38 @@ export class Soldier {
       }
     }
   }
-  setLook(look) { this.look = { ...this.look, ...look }; this._applyCharm(); }
+  setLook(look) { this.look = { ...this.look, ...look }; this._applyLook(); this._applyCharm(); }
+  /** Avatar items on the soldier: uniform pattern + colors (shirt/pants), skin, headgear (hats), accessories. */
+  _applyLook() {
+    const L = this.look || {}, T = TEAM[this.team];
+    if (L.shirt) {
+      const top = SHIRT_PATTERN[L.shirt] || 'multicam', bottom = PANTS_PATTERN[L.pants] || 'match';
+      const col = (c) => (!c || c === DEFAULT_TORSO ? null : c);
+      this.mats.uniform.map = uniformTexture(top, col(L.torso), this.team); this.mats.uniform.needsUpdate = true;
+      this.mats.pants.map = uniformTexture(bottom === 'match' ? top : bottom, col(L.legs || L.torso), this.team); this.mats.pants.needsUpdate = true;
+      if (L.skin) this.mats.skin.color.set(L.skin);
+    }
+    const shorts = L.pants === 'pants_shorts';
+    for (const n of ['L', 'R']) { const sh = this.meshes['shin' + n]; if (sh) sh.material = shorts ? this.mats.skin : this.mats.pants; }
+    // headgear + accessories (rebuilt)
+    for (const g of [this.cosHead, this.cosTorso]) for (const c of [...g.children]) g.remove(c);
+    const hat = L.hat && L.hat !== 'none' ? L.hat : null, acc = L.acc && L.acc !== 'none' ? L.acc : null;
+    const keepHelmet = !hat || hat === 'hat_party' || hat === 'hat_crown' || hat === 'hat_headset';
+    this.helmet.visible = keepHelmet && !this.helmet.userData.knocked; this.goggles.visible = acc !== 'acc_shades' && acc !== 'acc_visor';
+    const M = (o) => new THREE.MeshStandardMaterial({ roughness: 0.7, ...o });
+    const add = (g, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+    const H = this.cosHead, tex = this.mats.uniform.map;
+    if (hat === 'hat_cap') { const c = M({ map: tex }); add(H, new THREE.CylinderGeometry(0.1, 0.108, 0.07, 16), c, 0, 0.085, -0.005); add(H, new THREE.BoxGeometry(0.17, 0.012, 0.08), c, 0, 0.055, 0.1).rotation.x = 0.15; }
+    else if (hat === 'hat_beanie') { const w = M({ color: L.torso && L.torso !== '#5b5a3c' ? L.torso : '#2b2b2b', roughness: 0.95 }); add(H, new THREE.SphereGeometry(0.108, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), w, 0, 0.035, -0.004).scale.set(1, 1.05, 1.08); add(H, new THREE.TorusGeometry(0.1, 0.018, 8, 20), w, 0, 0.045, -0.004).rotation.x = Math.PI / 2; }
+    else if (hat === 'hat_party') { const c = add(H, new THREE.ConeGeometry(0.06, 0.18, 14), M({ color: '#e8579b' }), 0, 0.22, 0); add(H, new THREE.SphereGeometry(0.02, 8, 6), M({ color: '#ffd23f' }), 0, 0.32, 0); c.rotation.z = 0.1; }
+    else if (hat === 'hat_tophat') { const b = M({ color: '#151515', roughness: 0.5 }); add(H, new THREE.CylinderGeometry(0.155, 0.155, 0.012, 20), b, 0, 0.075, 0); add(H, new THREE.CylinderGeometry(0.085, 0.09, 0.17, 18), b, 0, 0.165, 0); add(H, new THREE.CylinderGeometry(0.091, 0.091, 0.025, 18), M({ color: '#7a1010' }), 0, 0.095, 0); }
+    else if (hat === 'hat_headset') { const b = M({ color: '#1d1f22', roughness: 0.4, metalness: 0.3 }); for (const sx of [-1, 1]) add(H, new THREE.CylinderGeometry(0.052, 0.052, 0.045, 16), b, sx * 0.118, -0.01, 0).rotation.z = Math.PI / 2; add(H, new THREE.TorusGeometry(0.125, 0.012, 6, 20, Math.PI), b, 0, 0.0, 0); const boom = add(H, new THREE.CylinderGeometry(0.006, 0.006, 0.13, 6), b, -0.1, -0.06, 0.07); boom.rotation.set(Math.PI / 2, 0, 0.9); add(H, new THREE.SphereGeometry(0.014, 8, 6), M({ color: '#3a3a3a' }), -0.055, -0.07, 0.115); }
+    else if (hat === 'hat_crown') { const gd = M({ color: '#f2c230', metalness: 0.9, roughness: 0.25 }); add(H, new THREE.CylinderGeometry(0.08, 0.085, 0.05, 10, 1, true), gd, 0, 0.16, 0).material.side = THREE.DoubleSide; for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(H, new THREE.ConeGeometry(0.018, 0.05, 6), gd, Math.cos(a) * 0.075, 0.205, Math.sin(a) * 0.075); } add(H, new THREE.SphereGeometry(0.016, 8, 6), M({ color: '#d9534f', metalness: 0.5, roughness: 0.2 }), 0, 0.16, 0.085); }
+    if (acc === 'acc_shades') { const b = M({ color: '#0d0d0d', roughness: 0.1, metalness: 0.8 }); for (const sx of [-1, 1]) add(H, new THREE.BoxGeometry(0.06, 0.03, 0.01), b, sx * 0.037, 0.02, 0.097); add(H, new THREE.BoxGeometry(0.17, 0.008, 0.008), b, 0, 0.032, 0.098); }
+    else if (acc === 'acc_visor') { const v = M({ color: '#9fd0ff', roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.45, side: THREE.DoubleSide }); add(H, new THREE.SphereGeometry(0.135, 20, 10, -Math.PI * 0.35, Math.PI * 0.7, Math.PI * 0.32, Math.PI * 0.32), v, 0, 0.02, 0.0).rotation.y = Math.PI / 2 * 0; }
+    else if (acc === 'acc_scarf') { const sc = M({ map: shemagh(), roughness: 0.95 }); add(this.cosTorso, new THREE.TorusGeometry(0.075, 0.035, 8, 18), sc, 0, 0.54, 0.0).rotation.x = Math.PI / 2; add(this.cosTorso, new THREE.BoxGeometry(0.12, 0.14, 0.02), sc, 0, 0.45, 0.165).rotation.x = -0.15; }
+    else if (acc === 'acc_backpack') { const pk = M({ color: T.gear, roughness: 0.9 }), st = M({ color: T.gear2 }); add(this.cosTorso, new THREE.BoxGeometry(0.32, 0.42, 0.18), pk, 0, 0.32, -0.28); add(this.cosTorso, new THREE.BoxGeometry(0.28, 0.1, 0.08), st, 0, 0.12, -0.36); add(this.cosTorso, new THREE.CylinderGeometry(0.06, 0.06, 0.34, 10).rotateZ(Math.PI / 2), st, 0, 0.56, -0.26); }
+  }
   _applyCharm() {
     if (this.charm) { this.charm.parent?.remove(this.charm); this.charm = null; }
     const id = this.look?.charm, anchor = this.gun?.userData.charmAnchor;

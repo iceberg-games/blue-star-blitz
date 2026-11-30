@@ -10,30 +10,35 @@ document.body.append(r.domElement);
 const sc = new THREE.Scene(); const world = buildWorld('sandbox', { shadows: true }); sc.add(world.group); sc.background = world.sky; sc.fog = new THREE.Fog('#c9d4df', 30, 90);
 const fx = new FX(sc, () => MAPS.sandbox); fx.gore = true;
 const cam = new THREE.PerspectiveCamera(50, W / H, 0.02, 200);
-const S = [-3.3, -1.1, 1.1, 3.3].map((x, i) => { const s = new Soldier({ team: i % 2 }); s.root.position.set(x, 0, -6); s.root.rotation.y = 0; sc.add(s.root); return s; });
-const dir = new THREE.Vector3(0, 0.05, -1).normalize();
-let t = 0, f = 0, headPiece = null; const cap = document.getElementById('cap');
+const S = [[0, -6], [-2.6, -6.5], [2.6, -6.5]].map(([x, z], i) => { const s = new Soldier({ team: i % 2 }); s.root.position.set(x, 0, z); s.root.rotation.y = i ? (i === 1 ? 0.5 : -0.5) : 0; sc.add(s.root); return s; });
+const dir = new THREE.Vector3(0, 0.05, -1).normalize(), side = (x) => new THREE.Vector3(x, 0.15, 0.5).normalize();
+let t = 0, f = 0, follow = null, followT = 0; const cap = document.getElementById('cap');
+const cut = (s, bone, d, w, cap0) => { const p = fx.sever(s, bone, d, { w, d: w, facing: bone === 'head' ? 1 : -1, force: bone === 'head' ? 0.9 : 0.8 }); return p; };
 const ev = [
-  [0.0, () => cap.textContent = 'Realistic soldier gore · preview'],
-  [1.0, () => { cap.textContent = 'Lower arm shot off: stump with bone'; fx.damageSoldier(S[2], 'armR', dir); }],
-  [3.2, () => { cap.textContent = 'Knife cuts'; fx.sliceMark(S[3], 'body', [3.4, 1.9, -5.8], [0, 0, -1]); }],
-  [3.7, () => fx.sliceMark(S[3], 'armL', [3.0, 1.7, -5.9], [0, 0, -1])],
-  [4.2, () => fx.sliceMark(S[3], 'body', [3.2, 1.6, -5.8], [0, 0, -1])],
-  [5.4, () => { cap.textContent = 'Torso shot: spray + wall splatter'; fx.torsoShot(S[1], dir); }],
-  [5.9, () => fx.ragdoll(S[1], [0, 0, -1], null, { zone: 'none' })],
-  [7.6, () => { cap.textContent = 'Head off, spinal cord attached'; headPiece = fx.sever(S[0], 'head', new THREE.Vector3(0.3, 0.2, 1).normalize(), { w: 0.11, d: 0.11, facing: 1, force: 0.9 }); }],
-  [8.3, () => fx.ragdoll(S[0], [0, 0, -1], null, { zone: 'none' })],
-  [11.0, () => cap.textContent = 'Blood pools, drips and wall splatter stay'],
+  [0.0, () => cap.textContent = 'Realistic soldier gore · sequence'],
+  [0.8, () => { cap.textContent = '1 · Head shot off — spinal cord comes with it'; follow = cut(S[0], 'head', new THREE.Vector3(0.35, 0.25, 1).normalize(), 0.11); followT = t; fx.sound?.('pop'); }],
+  [3.4, () => { cap.textContent = '2 · Left arm off at the shoulder — bone stump'; cut(S[0], 'armL', side(-1), 0.1); }],
+  [5.0, () => { cap.textContent = '3 · Right arm off'; cut(S[0], 'armR', side(1), 0.1); }],
+  [6.6, () => { cap.textContent = '4 · Left leg off at the thigh'; cut(S[0], 'legL', side(-1), 0.14); }],
+  [7.0, () => { cap.textContent = '4 · ...he collapses (jointed ragdoll)'; S[0].dead = true; fx.ragdoll(S[0], [0.3, 0, 1], null, { zone: 'none' }); }],
+  [8.8, () => { cap.textContent = '5 · Right leg off'; cut(S[0], 'legR', side(1), 0.14); }],
+  [10.6, () => { cap.textContent = 'Torso shot: exit spray, wall splatter, natural collapse'; fx.torsoShot(S[1], dir); }],
+  [10.9, () => { S[1].dead = true; fx.ragdoll(S[1], [0, 0, -1], null, { zone: 'none' }); }],
+  [13.2, () => { cap.textContent = 'Knife cuts'; fx.sliceMark(S[2], 'body', [2.7, 1.9, -6.2], [0, 0, -1]); }],
+  [13.7, () => fx.sliceMark(S[2], 'armL', [2.4, 1.7, -6.3], [0, 0, -1])],
+  [14.2, () => fx.sliceMark(S[2], 'body', [2.6, 1.6, -6.2], [0, 0, -1])],
+  [15.4, () => { cap.textContent = 'Blood pools, drips and wall splatter stay'; }],
 ];
 const lerp = (a, b, k) => a + (b - a) * k, ease = (k) => k * k * (3 - 2 * k);
 const shots = [  // [t0, pos, target]
-  [0, [0, 2.2, 3.5], [0, 1.4, -6]], [1.0, [2.2, 1.8, -4.3], [1.3, 1.45, -6]], [3.0, [4.0, 2.1, -4.3], [3.3, 1.75, -6]],
-  [5.2, [0.4, 2.0, -3.4], [-1.1, 1.4, -7.5]], [7.4, [-1.6, 2.4, -3.4], [-3.3, 2.2, -6]], [11, [0.5, 3.2, 1.5], [0, 0.6, -7]]];
+  [0, [0.6, 2.0, -2.6], [0, 1.6, -6]], [3.2, [-1.9, 1.9, -3.4], [0, 1.5, -6]], [4.8, [1.9, 1.9, -3.4], [0, 1.5, -6]],
+  [6.4, [0.4, 1.6, -2.9], [0, 0.9, -6]], [7.4, [1.6, 2.3, -3.2], [0.2, 0.25, -5.6]], [10.4, [-0.6, 2.0, -3.4], [-2.6, 1.0, -7.2]],
+  [13.0, [3.6, 2.0, -4.3], [2.6, 1.6, -6.5]], [15.2, [0.3, 3.4, -1.2], [0, 0.3, -6.5]]];
 function camAt(t) {
   let i = 0; while (i < shots.length - 1 && shots[i + 1][0] <= t) i++;
   const [t0, p, q] = shots[i], prev = shots[Math.max(0, i - 1)], k = i ? ease(Math.min(1, (t - t0) / 0.5)) : 1;
   const P = p.map((v, j) => lerp(prev[1][j], v, k)), Q = q.map((v, j) => lerp(prev[2][j], v, k));
-  if (headPiece && t > 7.7 && t < 11) { const hp = headPiece.getWorldPosition(new THREE.Vector3()); const kk = ease(Math.min(1, (t - 7.7) / 0.4)); for (let j = 0; j < 3; j++) Q[j] = lerp(Q[j], hp.getComponent(j), kk); P[0] = lerp(P[0], hp.x + 1.2, kk); P[1] = lerp(P[1], hp.y + 0.9, kk); P[2] = lerp(P[2], hp.z + 2.0, kk); }
+  if (follow && t > followT && t < 3.2) { const hp = follow.getWorldPosition(new THREE.Vector3()); const kk = ease(Math.min(1, (t - followT) / 0.35)) * (t > 2.8 ? Math.max(0, (3.2 - t) / 0.4) : 1); for (let j = 0; j < 3; j++) Q[j] = lerp(Q[j], hp.getComponent(j), kk); P[0] = lerp(P[0], hp.x + 1.1, kk); P[1] = lerp(P[1], hp.y + 0.7, kk); P[2] = lerp(P[2], hp.z + 1.6, kk); }
   cam.position.set(...P); cam.lookAt(...Q);
 }
 window.step = (n = 1) => { for (let i = 0; i < n; i++) { const dt = 1 / 30; t += dt; f++; while (ev.length && ev[0][0] <= t) ev.shift()[1](); for (const s of S) if (s.root.parent && !s.dead) s.pose(dt, { speed: 0 }); fx.update(dt); } camAt(t); r.render(sc, cam); return t; };

@@ -86,19 +86,19 @@ function makeThumbs() {
   for (const [id, it] of Object.entries(ITEMS)) {
     let obj, target, dist;
     if (it.slot === 'charm') { obj = buildCharm(id); obj.scale.setScalar(5); obj.rotation.y = Math.PI / 2 + 0.4; target = new THREE.Vector3(0, -0.8, 0); dist = 2.6; }
-    else { const av = new Avatar({ ...getAvatarLook(), [it.slot]: id, hat: it.slot === 'hat' ? id : 'none', acc: it.slot === 'acc' ? id : 'none' }); obj = av.root; obj.rotation.y = it.slot === 'acc' && id === 'acc_backpack' ? Math.PI * 0.8 : 0.5;
-      target = it.slot === 'hat' || id === 'acc_shades' || id === 'acc_visor' ? new THREE.Vector3(0, 2.45, 0) : it.slot === 'pants' ? new THREE.Vector3(0, 0.8, 0) : new THREE.Vector3(0, 1.6, 0); dist = it.slot === 'hat' ? 2.2 : 3.4; }
+    else { const av = new Soldier({ ...getAvatarLook(), team: 0, [it.slot]: id, hat: it.slot === 'hat' ? id : 'none', acc: it.slot === 'acc' ? id : 'none' }); av.pose(0, {}); obj = av.root; obj.rotation.y = it.slot === 'acc' && id === 'acc_backpack' ? Math.PI * 0.8 : 0.5;
+      target = it.slot === 'hat' || id === 'acc_shades' || id === 'acc_visor' ? new THREE.Vector3(0, 2.4, 0) : it.slot === 'pants' ? new THREE.Vector3(0, 0.8, 0) : new THREE.Vector3(0, 1.7, 0); dist = it.slot === 'hat' || id === 'acc_shades' || id === 'acc_visor' ? 1.3 : 3.2; }
     sc.add(obj); cam.position.set(0, target.y + 0.4, dist); cam.lookAt(target); r.render(sc, cam); thumbs[id] = r.domElement.toDataURL(); sc.remove(obj);
   }
   r.dispose(); r.forceContextLoss?.();
 }
 
 // ---------- menu scene ----------
-let menuAvatar = null, menuT = 0;
+let menuAvatar = null, menuT = 0; const MENU_AT = [0, 1.9, 32];
 function enterMenu() {
-  setWorld('frost_yard');
+  setWorld('trenches');                // the main game's map is the menu backdrop
   if (!menuAvatar) { menuAvatar = new Soldier({ ...getAvatarLook(), team: 0 }); scene.add(menuAvatar.root); }
-  menuAvatar.root.visible = true; menuAvatar.root.position.set(0, 3, 0); // standing on the center tower
+  menuAvatar.root.visible = true; menuAvatar.root.position.set(MENU_AT[0], MENU_AT[1], MENU_AT[2]); // on the parapet behind the front line
   menuAvatar.setGun(buildGun(store.get().equipped));
   $('hud').classList.add('hidden'); input.showTouch(false); input.enabled = false;
   show('menu'); refreshCoins();
@@ -113,8 +113,11 @@ function menuFrame(dt) {
   menuT += dt;
   const a = menuT * 0.15;
   camera.fov = 50; camera.updateProjectionMatrix();
-  camera.position.set(Math.sin(a) * 7, 6.2, Math.cos(a) * 7);
-  camera.lookAt(0, 4.6, 0);
+  camera.position.set(MENU_AT[0] + Math.sin(a) * 6, MENU_AT[1] + 2.9, MENU_AT[2] + Math.cos(a) * 6);
+  camera.lookAt(MENU_AT[0], MENU_AT[1] + 1.55, MENU_AT[2]);
+  // frame the soldier beside the menu card (right), or beside the avatar panel (left) while editing
+  const ed = !$('editor').classList.contains('hidden') || !$('shop').classList.contains('hidden'), W = innerWidth, H = innerHeight;
+  camera.setViewOffset(W, H, (ed ? 0.22 : -0.2) * W, 0, W, H);
   menuAvatar.root.rotation.y = a + Math.PI * 0.15;
   menuAvatar.pose(dt, { speed: 0, pitch: Math.sin(menuT) * 0.1 });
 }
@@ -137,7 +140,7 @@ function nameTag(name, color = '#fff') {
 function ensureAvatar(pl) {
   let a = avatars.get(pl.id);
   if (!a) {
-    const look = pl.lk || (pl.id === host.myId ? getAvatarLook() : lookForId(pl.id));
+    const look = pl.lk || (pl.id === host.myId ? getAvatarLook() : {});   // bots wear their team's uniform
     const team = snap?.ts ? (pl.tm ?? 0) : (pl.id === host.myId ? 0 : 1);     // soldiers (team 0) vs evil (team 1); FFA: everyone else is evil
     const av = new Soldier({ ...look, team }); scene.add(av.root);
     a = { av, gunId: null, buf: [], kick: 0, spin: 0, lastPos: null, speed: 0 };
@@ -672,6 +675,7 @@ let last = performance.now(), fpsAcc = 0, fpsN = 0;
 // ?capture: frames are stepped by the demo recorder (__game.step) at a fixed dt, for smooth videos on slow machines
 const CAPTURE = params.has('capture'); let capDt = 1 / 30;
 function frame() {
+  if (mode !== 'menu' && camera.view?.enabled) camera.clearViewOffset();
   const now = performance.now(), dt = CAPTURE ? capDt : Math.min(0.05, (now - last) / 1000); last = now;
   local.now += dt;
   if (mode !== 'game') vm.group.visible = false;
