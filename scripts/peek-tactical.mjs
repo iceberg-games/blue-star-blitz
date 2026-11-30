@@ -6,7 +6,7 @@ const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-un
 const p = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
 const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
 await p.goto(`${BASE}/?offline&nowarn&desktop&vote=1${q}`); await sleep(1500);
-await p.click('#btn-war');
+await p.click('#btn-play');
 for (let i = 0; i < 40; i++) { await sleep(500); if (await p.evaluate(() => window.__game.phase === 'round' && window.__game.local.alive)) break; }
 await sleep(1500);
 const dir = '/workspace/r6shooter-media/tactical-shots';

@@ -61,3 +61,56 @@ export function playKill() { if (!ctx) return; const t = ctx.currentTime; tone(t
 export function playHit() { if (!ctx) return; noise(ctx.currentTime, { freq: 500, q: 1, peak: 0.4, decay: 0.08 }); }
 export function playClick() { if (!ctx) return; tone(ctx.currentTime, { type: 'triangle', f0: 600, f1: 900, peak: 0.15, decay: 0.05 }); }
 export function playBuy() { if (!ctx) return; const t = ctx.currentTime; [880, 1108, 1318, 1760].forEach((f, i) => tone(t + i * 0.07, { type: 'triangle', f0: f, f1: f, peak: 0.22, decay: 0.15 })); }
+
+// ---------- file sounds (spatial): Colin's tentacle voice line, gore SFX (public/sounds/gore/manifest.json) ----------
+const bufs = new Map(), loading = new Map();
+let listenerPos = [0, 0, 0];
+export function audioReady() { return !!ctx; }
+export function loadSound(url) {
+  if (bufs.has(url)) return Promise.resolve(bufs.get(url));
+  if (loading.has(url)) return loading.get(url);
+  if (!ctx) return Promise.resolve(null);
+  const p = fetch(url).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => (b ? ctx.decodeAudioData(b) : null)).then(b => { bufs.set(url, b); return b; }).catch(() => { bufs.set(url, null); return null; });
+  loading.set(url, p); return p;
+}
+/** Camera position + orientation each frame (spatial file sounds). */
+export function setListener(pos, fwd, up) {
+  listenerPos = [pos.x, pos.y, pos.z]; if (!ctx) return; const L = ctx.listener;
+  if (L.positionX) { L.positionX.value = pos.x; L.positionY.value = pos.y; L.positionZ.value = pos.z; L.forwardX.value = fwd.x; L.forwardY.value = fwd.y; L.forwardZ.value = fwd.z; L.upX.value = up.x; L.upY.value = up.y; L.upZ.value = up.z; }
+  else { L.setPosition?.(pos.x, pos.y, pos.z); L.setOrientation?.(fwd.x, fwd.y, fwd.z, up.x, up.y, up.z); }
+}
+/** Play a decoded buffer at a world position (HRTF panner, distance falloff) through the master volume. Returns { stop, duration }. */
+export function playBufferAt(buf, pos, { gain = 1, rate = 1, refDistance = 4 } = {}) {
+  if (!ctx || !buf) return null;
+  const s = ctx.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate;
+  const g = ctx.createGain(); g.gain.value = gain; s.connect(g);
+  if (pos) {
+    const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = refDistance; p.rolloffFactor = 1.1; p.maxDistance = 120;
+    if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } else p.setPosition(pos.x, pos.y, pos.z);
+    g.connect(p); p.connect(master);
+  } else g.connect(master);
+  s.start(); return { stop: () => { try { s.stop(); } catch {} }, duration: buf.duration / rate };
+}
+// gore SFX: the manifest maps a kind (hit, sever, pop, grind, squish, tear, burst) to clip files. Missing -> silent.
+let goreManifest = null, goreOn = () => true;
+export function initGoreSounds(base, isGoreOn) {
+  goreOn = isGoreOn;
+  fetch(base + 'sounds/gore/manifest.json').then(r => (r.ok ? r.json() : null)).then(m => { goreManifest = m ? { base: base + 'sounds/gore/', ...m } : null; }).catch(() => {});
+}
+export function preloadGore() { if (!goreManifest || !ctx) return; for (const files of Object.values(goreManifest.kinds || {})) for (const f of files) loadSound(goreManifest.base + f); }
+const ALIAS = { squish: 'crush', burst: 'explode', thud: 'hit', clamp: null, strain: null };
+/** Gore sound of a kind at a position (silent when gore is off or no clip exists). */
+export function playGore(kind, pos, { gain = 1 } = {}) {
+  if (!ctx || !goreManifest || !goreOn()) return;
+  const k = goreManifest.kinds?.[kind] ? kind : ALIAS[kind]; const list = k && goreManifest.kinds?.[k]; if (!list?.length) return;
+  const url = goreManifest.base + list[Math.floor(Math.random() * list.length)];
+  const b = bufs.get(url); const vol = (goreManifest.gain?.[k] ?? 1) * gain;
+  if (b) playBufferAt(b, pos, { gain: vol, rate: 0.92 + Math.random() * 0.16 }); else loadSound(url).then(bb => bb && playBufferAt(bb, pos, { gain: vol }));
+}
+/** Machine noises (synth, not gore): clamp clank, servo strain. */
+export function playMachine(kind) {
+  if (!ctx) return; const t = ctx.currentTime;
+  if (kind === 'clamp') { noise(t, { freq: 1800, q: 3, peak: 0.5, decay: 0.08 }); tone(t, { type: 'square', f0: 220, f1: 90, peak: 0.2, decay: 0.12 }); }
+  else if (kind === 'strain') { tone(t, { type: 'sawtooth', f0: 70, f1: 140, peak: 0.12, decay: 2.5 }); }
+  else if (kind === 'grind') { for (let i = 0; i < 6; i++) noise(t + i * 0.12, { type: 'lowpass', freq: 600, q: 0.7, peak: 0.35, decay: 0.2 }); }
+}

@@ -94,3 +94,6 @@ Started 5:24 PM Phoenix, 2026-11-29 (Colin t712u + t713u). Leave-off points:
 - 5:33 PM more scope: [L] fall damage by height (big falls break legs)  [M] stormy dark overcast lighting, soft shadows,
   fog, wet specular, bunker lights  [N] real rain: streaks, splashes, rain ambient (muffled in bunker), puddles grow
   over the match  [O] crouch below the trench parapet (hitbox + camera), bots crouch for cover.
+- 5:50 PM: [G][H] soldier gore verified in tools-gore.html (stump with bone, spinal cord on the flying head, torso
+  spray + wall splatter, knife cuts, pools/drips). Preview clip: /workspace/r6shooter-media/soldier-gore-preview.mp4
+  (scripts/record-gore-preview.mjs). Next: src/sandbox.js machines.

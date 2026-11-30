@@ -14,14 +14,14 @@ for (const [tag, opts] of [['desktop', { viewport: { width: 1280, height: 720 } 
   await p.goto(URL + (tag === 'mobile' ? '?mobile&quality=low' : '?quality=low'), { waitUntil: 'load' });
   ok(`[${tag}] gore warning on first load`, await until(p, () => !document.getElementById('warning').classList.contains('hidden'), 20000));
   await tap('#btn-warn-ok'); await until(p, () => window.__game?.mode === 'menu');
-  ok(`[${tag}] menu with PLAY + SOLDIERS VS EVIL + SANDBOX, online UI hidden`, await p.evaluate(() => ['btn-play', 'btn-war', 'btn-sandbox'].every(id => document.getElementById(id).offsetParent) && document.getElementById('mm-bar').classList.contains('hidden')));
+  ok(`[${tag}] menu with PLAY + SOLDIERS VS EVIL + SANDBOX, online UI hidden`, await p.evaluate(() => ['btn-play', 'btn-sandbox'].every(id => document.getElementById(id).offsetParent) && document.getElementById('mm-bar').classList.contains('hidden')));
   await tap('#btn-settings'); const g0 = await p.isChecked('#set-gore');
   await p.evaluate(() => { const c = document.getElementById('set-gore'); c.click(); }); const g1 = await p.evaluate(() => window.__game.fx.gore);
   await p.evaluate(() => { document.getElementById('set-gore').click(); }); const g2 = await p.evaluate(() => window.__game.fx.gore);
   ok(`[${tag}] gore toggle on by default, switches off/on`, g0 && g1 === false && g2 === true);
   await p.evaluate(() => document.querySelector('#settings [data-back]').click()); await sleep(300);
   // war mode
-  await tap('#btn-war');
+  await tap('#btn-play');
   const inRound = await until(p, () => window.__game.phase === 'round' && window.__game.local.alive, 60000);
   const st = await p.evaluate(() => { const g = window.__game, s = g.snap; return { map: s.map, n: s.pl.length, online: g.online, soldiers: g.avatarIds().every(id => g.avatarOf(id).isSoldier), view: g.local.view, slots: document.querySelectorAll('#guns-bar .slot').length }; });
   ok(`[${tag}] war mode: trenches, 12 soldiers, offline bots, first person, 5-slot hotbar`, inRound && st.map === 'trenches' && st.n === 12 && !st.online && st.soldiers && st.view === 'fp' && st.slots === 5, JSON.stringify(st));

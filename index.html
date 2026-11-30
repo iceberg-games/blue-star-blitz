@@ -18,8 +18,7 @@
     <div class="menu-card">
       <div class="logo"><span class="logo-star">★</span><div><div class="logo-top">BLUE STAR</div><div class="logo-main">BLITZ</div></div></div>
       <div class="coinbar"><span class="coin-icon"></span><b id="menu-coins">0</b></div>
-      <button class="big play" id="btn-play">▶ PLAY</button>
-      <button class="big war" id="btn-war">⚔ SOLDIERS VS EVIL · TRENCHES</button>
+      <button class="big play" id="btn-play">▶ PLAY <small>Soldiers vs Evil · The Trenches</small></button>
       <div class="row3"><button class="big" id="btn-shop">SHOP</button><button class="big" id="btn-avatar">AVATAR</button><button class="big" id="btn-settings">SETTINGS</button></div>
       <div class="row2"><button class="big" id="btn-private">PRIVATE SERVERS</button><button class="big" id="btn-sandbox">SANDBOX</button></div>
       <div class="sub" id="menu-net">Global public server</div>
@@ -139,14 +138,16 @@
     <button class="big play" id="btn-resume">RESUME</button><button class="big" id="btn-leave">LEAVE GAME</button></div></div>
   <div id="sandbox-hud" class="hidden">
     <div class="sb-title">SANDBOX</div>
-    <button class="big" id="sb-spawn">+ STILL DUMMY</button>
-    <button class="big" id="sb-spawn-move">+ MOVING DUMMY</button>
-    <div class="sb-tip">Drag a dummy to pick it up · let go to throw it (into the shredder or onto the crusher!)</div>
+    <button class="big" id="sb-spawn">+ DUMMY <small>B</small></button>
+    <button class="big" id="sb-spawn-move">+ MOVING <small>N</small></button>
+    <div class="sb-tip">Grab tool (5): pick up a dummy, click again to throw it into a machine</div>
     <button class="big" id="sb-shred">SHREDDER</button>
     <button class="big" id="sb-crush">CRUSHER</button>
-    <button class="big clean" id="sb-clean">🧽 CLEAN UP</button>
+    <button class="big" id="sb-tent">TENTACLES</button>
+    <button class="big clean" id="sb-clean">🧽 CLEAN UP <small>C</small></button>
     <button class="big" id="sb-exit">EXIT</button>
   </div>
+  <div id="subtitle" class="hidden"></div>
   <div id="toast"></div>
   <script type="module" src="/src/main.js"></script>
 </body>

@@ -54,7 +54,8 @@ export class Input {
       <button class="tbtn tzoom hidden" id="touch-zoom">ZOOM</button>
       <button class="tbtn tjump" id="touch-jump">JUMP</button>
       <button class="tbtn tswap" id="touch-swap">RUN</button>
-      <button class="tbtn tboard" id="touch-board">☰</button>`;
+      <button class="tbtn tboard" id="touch-board">☰</button>
+      <button class="tbtn tview" id="touch-view">VIEW</button>`;
     document.body.append(ui); this.touchEl = ui; this.zoomBtn = ui.querySelector('#touch-zoom');
     const stick = ui.querySelector('#touch-stick'), knob = stick.firstElementChild;
     let stickId = null;
@@ -84,6 +85,7 @@ export class Input {
     this.zoomBtn.addEventListener('pointerdown', (e) => { this.zoom = !this.zoom; this.zoomBtn.classList.toggle('on', this.zoom); e.preventDefault(); });
     ui.querySelector('#touch-jump').addEventListener('pointerdown', (e) => { this.jump = true; e.preventDefault(); });
     const run = ui.querySelector('#touch-swap'); run.addEventListener('pointerdown', (e) => { this.sprintToggle = !this.sprintToggle; run.classList.toggle('on', this.sprintToggle); e.preventDefault(); });
+    ui.querySelector('#touch-view').addEventListener('pointerdown', (e) => { this.viewToggle = true; e.preventDefault(); });
     const board = ui.querySelector('#touch-board');
     board.addEventListener('pointerdown', (e) => { this.scoreboard = !this.scoreboard; e.preventDefault(); });
   }

@@ -417,11 +417,11 @@ export class FX {
   }
 
   /** A loose blocky chunk with simple physics; stays until Clean Up (or 25 s). Leaves blood where it lands. */
-  chunk(mesh, vel, { bleed = true, half = 0.12 } = {}) {
+  chunk(mesh, vel, { bleed = true, half = 0.12, life = 25 } = {}) {
     const av = new THREE.Vector3(rand(-8, 8), rand(-8, 8), rand(-8, 8));
     let rest = false;
     this.scene.add(mesh); this.mess.add(mesh);
-    this.add(new THREE.Object3D(), 25, (it, dt, k) => {
+    this.add(new THREE.Object3D(), life, (it, dt, k) => {
       if (!rest) {
         vel.y -= 20 * dt; mesh.position.addScaledVector(vel, dt);
         mesh.rotation.x += av.x * dt; mesh.rotation.y += av.y * dt; mesh.rotation.z += av.z * dt;

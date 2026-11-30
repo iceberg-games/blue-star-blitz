@@ -10,7 +10,7 @@ async function open(mobile) {
   const ctx = await b.newContext({ viewport: { width: 960, height: 540 }, hasTouch: mobile });
   const p = await ctx.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await p.goto(`${BASE}/?offline&nowarn&vote=1&quality=low${mobile ? '&mobile' : '&desktop'}`); await sleep(1500);
-  await p.click('#btn-war');
+  await p.click('#btn-play');
   for (let i = 0; i < 60; i++) { await sleep(500); if (await p.evaluate(() => window.__game.phase === 'round' && window.__game.local.alive)) break; }
   await p.evaluate(() => { window.__ev = []; const sim = window.__game.host.sim, e0 = sim.emit.bind(sim); sim.emit = (e) => { window.__ev.push(e); e0(e); }; });
   return { p, ctx };

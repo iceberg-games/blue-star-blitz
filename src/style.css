@@ -171,3 +171,12 @@ label.check { justify-content: flex-start; }
 #guns-bar { position: fixed; z-index: 40; }
 .tswap.on { background: rgba(120,200,255,.85); }
 @media (pointer: coarse) { #guns-bar .slot { width: 58px; height: 52px; font-size: 9px; } #guns-bar .slot .ic { font-size: 19px; height: 24px; } #guns-bar .slot .ic img { max-width: 52px; max-height: 24px; } #hud-limbs { bottom: 66px; } }
+
+/* ---- sandbox map update ---- */
+#sandbox-hud { top: 70px; transform: none; width: 168px; gap: 6px; }
+#sandbox-hud .big { padding: 8px 6px; font-size: 15px; } #sandbox-hud small { opacity: .6; font-size: 11px; }
+#subtitle { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 40; max-width: 80vw; background: rgba(0,0,0,.72); color: #fff; font: 800 24px Trebuchet MS, sans-serif; padding: 8px 18px; border-radius: 10px; text-align: center; pointer-events: none; }
+#subtitle.hidden { display: none; }
+#btn-play small { display: block; font-size: 13px; opacity: .8; }
+.tview { left: 110px; top: max(8px, env(safe-area-inset-top)); width: 52px; height: 40px; border-radius: 12px; background: rgba(14,22,48,.6); font-size: 12px; }
+@media (max-width: 900px), (pointer: coarse) { #sandbox-hud { width: 118px; right: 6px; top: 56px; gap: 4px; } #sandbox-hud .big { font-size: 11px; padding: 6px 4px; } #sandbox-hud .sb-tip, #sandbox-hud .sb-title { display: none; } #subtitle { font-size: 17px; bottom: 150px; } }

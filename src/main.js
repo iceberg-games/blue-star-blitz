@@ -7,7 +7,7 @@ import { Avatar, lookForId } from './avatar.js';
 import { getAvatarLook, setAvatarLook, onLookChange } from './avatarHook.js';
 import { renderEditor } from './editor.js';
 import { Sandbox } from './sandbox.js';
-import { MAP_IDS } from '../shared/maps.js';
+import { MAP_IDS, SB } from '../shared/maps.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ITEMS } from '../shared/cosmetics.js';
 import { checkName } from '../shared/names.js';
@@ -33,6 +33,7 @@ const AUTO_WEAPONS = new Set(['smg', 'minigun', 'rifle']);
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !MOBILE, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.localClippingEnabled = true;          // shredder: the body is clipped at the rollers' nip
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 300);
 scene.add(camera);                     // the first-person viewmodel hangs off the camera
@@ -59,6 +60,8 @@ function setWorld(id) {
   scene.add(world.group); scene.background = world.sky; scene.fog = world.fog;
 }
 const fx = new FX(scene, () => MAPS[worldId] || MAPS.frost_yard);
+fx.sound = (kind, pos) => sfx.playGore(kind, pos);
+sfx.initGoreSounds(import.meta.env.BASE_URL, () => fx.gore);
 const input = new Input(canvas, { mobile: MOBILE });
 // HEADSHOT swap hook: Colin's custom head (public/models/head-gore.glb) if it exists; otherwise the stylized cut.
 let goreHead = null;
@@ -230,6 +233,7 @@ async function joinPrivate() {
   c.send({ t: 'join', code });
 }
 function leaveGame() {
+  if (sandboxOn) { sandboxOn = false; sbHeld = null; sandbox.exit(); $('sandbox-hud').classList.add('hidden'); setSubtitle(null); local.view = local.prevView || local.view; }
   if (host) host.close(); host = null; mode = 'menu'; clearGame(); sfx.minigunMotor(0);
   fx.cleanUp(); for (const d of dropped) scene.remove(d.g); dropped.length = 0;   // corpses, blood and dropped guns stay in the match
   document.exitPointerLock?.(); enterMenu();
@@ -278,6 +282,7 @@ function handleEvent(e) {
       avatars.delete(e.v);                       // ragdoll owns the old model; a fresh one appears on respawn
       let zone = e.z || (e.hs ? 'top' : 'body');
       if (e.hs && goreHead && fx.gore && body.av.swapHead(goreHead)) zone = 'body';
+      if (fx.gore && (zone === 'top' || zone === 'head')) fx.sound('pop', body.av.root.position.clone().setY(body.av.root.position.y + 2.3));
       if (!fx.gore) { fx.poof(body.av.root.position); scene.remove(body.av.root); }
       else fx.ragdoll(body.av, e.dir, null, { zone });
     }
@@ -309,7 +314,7 @@ function handleEvent(e) {
   } else if (e.t === 'swing') {
     const a = avatars.get(e.id); if (a) a.swingT = 0.35;
   } else if (e.t === 'boom') {
-    const p = vec(e.at); fx.explosion(p);
+    const p = vec(e.at); fx.explosion(p); if (sandboxOn) sandbox.blast(p);
     const d = camera.position.distanceTo(p); sfx.playShot('shotgun', d * 0.5); sfx.playShot('sniper', d * 0.5);
     if (d < 14) local.shake = Math.max(local.shake || 0, 1 - d / 14);
     const m = nadeMeshes.get(e.id); if (m) { scene.remove(m); nadeMeshes.delete(e.id); }
@@ -430,6 +435,11 @@ function dropExtraGun() {
   const i = hotbar().findIndex(it => it.k === local.held && (it.k !== 'gun' || it.id === local.weapon)); selectSlot(Math.max(0, i), true);
 }
 function grabAction() {
+  if (sandboxOn) {                                   // sandbox: pick up / throw soldier dummies
+    if (sbHeld) { const v = camForward().multiplyScalar(17).add(new THREE.Vector3(local.v.x * 0.6, 4, local.v.z * 0.6)); sandbox.throwIt(sbHeld, v); sbHeld = null; sfx.playClick(); return; }
+    sbHeld = sandbox.grabNear(new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye, local.p.z), camForward());
+    if (sbHeld) { sfx.playClick(); toast('Click again to throw · Q/1-5 to drop', 1400); return; }
+  }
   const eye = new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye, local.p.z), f = camForward();
   let best = null, bd = 3.8;
   for (const d of dropped) { const to = d.g.position.clone().sub(eye), dist = to.length(); if (dist < bd && to.normalize().dot(f) > 0.55) { bd = dist; best = d; } }
@@ -444,6 +454,7 @@ function grabAction() {
 function knifeAction() {
   if (local.now - local.lastMelee < 0.45) return; local.lastMelee = local.now;
   const eye = [local.p.x, local.p.y + PLAYER.eye, local.p.z]; host.melee?.(eye, camForward().toArray());
+  if (sandboxOn) sandbox.melee(new THREE.Vector3(...eye), camForward());
   vm.slash(); const me = avatars.get(host.myId); if (me) me.swingT = 0.35; sfx.playShot('pistol', 40);
 }
 function throwNade() {
@@ -500,6 +511,7 @@ function tryShoot(dt) {
   for (const dd of ds) {
     let t = rayWorld(MAPS[worldId], eye, dd, w.range), hitPlayer = false;
     for (const [id, a] of avatars) { if (id === host.myId || a.ally) continue; const tt = rayAABB(eye, dd, playerBox(a.av.root.position), t); if (tt < t) { t = tt; hitPlayer = true; } }
+    if (sandboxOn) { const tt = sandbox.shoot(eye, dd, w.id, t); if (tt < t) { t = tt; hitPlayer = true; const h = $('hitmarker'); h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 90); } }
     const end = new THREE.Vector3(eye[0] + dd[0] * t, eye[1] + dd[1] * t, eye[2] + dd[2] * t);
     fx.tracer(from, end); if (!hitPlayer && t < w.range) fx.impact(end, vec(dd).negate());
   }
@@ -633,6 +645,7 @@ function updateHud(dt) {
   else show(null);
   const inRound = s.phase === 'round';
   for (const id of ['hud-timer', 'hud-map', 'hud-kills', 'mini-board', 'guns-bar', 'crosshair', 'hud-limbs']) $(id).style.visibility = inRound ? '' : 'hidden';
+  for (const id of ['hud-timer', 'hud-kills', 'mini-board']) if (sandboxOn) $(id).style.visibility = 'hidden';
   const W = local.wounds, lab = (l, n) => W[l] ? `<span class="${W[l] === 2 ? 'gone' : 'hurt'}">${n} ${W[l] === 2 ? 'LOST' : 'HIT'}</span>` : '';
   $('hud-limbs').innerHTML = local.alive ? [lab('armL', 'L arm'), lab('armR', 'R arm'), lab('legL', 'L leg'), lab('legR', 'R leg'), local.bleeding ? '<span class="gone">🩸 BLEEDING OUT</span>' : '', local.sprint ? '<span class="run">RUNNING</span>' : ''].join('') : '';
   $('hud-timer').textContent = fmtTime(s.left);
@@ -663,30 +676,29 @@ function frame() {
   local.now += dt;
   if (mode !== 'game') vm.group.visible = false;
   if (mode === 'menu') menuFrame(dt);
-  else if (mode === 'sandbox') sandboxFrame(dt);
   else if (host) {
     const { snaps, events } = host.update(dt);
     for (const e of events) handleEvent(e);    // events first: a kill must ragdoll the body before the snapshot drops it
     for (const s of snaps) applySnap(s, host.online);
     if (snap && snap.phase !== 'round') { menuT += dt; const a = menuT * 0.12, R = (MAPS[worldId]?.size || 60) * 0.45; camera.fov = 60; camera.updateProjectionMatrix(); camera.position.set(Math.sin(a) * R, 22, Math.cos(a) * R); camera.lookAt(0, 0, 0); updateAvatars(dt); }
     else if (worldId && snap) {
-      updateLocal(dt); updateAvatars(dt); updateCamera(dt);
+      updateLocal(dt); updateAvatars(dt); updateCamera(dt); if (sandboxOn) sandboxFrame(dt);
       for (const m of coinMeshes.values()) { m.rotation.y += dt * 2.5; m.position.y = m.userData.baseY + Math.sin(now / 300 + m.position.x) * 0.12; }
     }
     updateHud(dt);
   }
   fx.update(dt);
+  sfx.setListener(camera.position, camForward(), new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion));
   renderer.render(scene, camera);
   fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' fps'; fpsAcc = 0; fpsN = 0; }
   if (!CAPTURE) requestAnimationFrame(frame);
 }
 
 // ---------- wiring ----------
-$('btn-play').onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame('ffa'); };
-$('btn-war').onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame('war'); };
+$('btn-play').onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame('war'); };   // PLAY = Soldiers vs Evil on The Trenches
 document.querySelectorAll('#mm-bar .mm').forEach(b => b.onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame(b.dataset.mode); });
 $('btn-search-cancel').onclick = () => { sfx.playClick(); searching = null; conn?.send({ t: 'cancel' }); enterMenu(); };
-$('btn-conn-offline').onclick = () => { sfx.playClick(); offlineGame('ffa'); };
+$('btn-conn-offline').onclick = () => { sfx.playClick(); offlineGame('war'); };
 $('btn-private').onclick = () => { sfx.unlockAudio(); sfx.playClick(); $('pv-err').textContent = serverUrl() ? '' : 'Private servers need the online server (offline mode right now).'; show('private'); };
 $('btn-pv-create').onclick = () => { sfx.playClick(); createPrivate(); };
 $('btn-pv-join').onclick = () => { sfx.playClick(); joinPrivate(); };
@@ -701,49 +713,50 @@ $('btn-name-save').onclick = () => {
   else { store.setSetting('name', n); host?.rename?.(n); toast(`You are now ${n}`); }
 };
 $('btn-warn-ok').onclick = () => { sfx.unlockAudio(); sfx.playClick(); store.set('warned', true); store.setSetting('gore', store.get().settings.gore !== false); $('set-gore').checked = fx.gore = store.get().settings.gore !== false; enterMenu(); };
-// sandbox
-const sandbox = new Sandbox(scene, fx);
-let sbYaw = 0.0, sbDrag = null;
+// ---------- SANDBOX: a walkable machine map (normal game loop, LocalHost 'sandbox' mode, no bots) ----------
+let voiceBuf = null;
+const VOICE_URL = import.meta.env.BASE_URL + 'sounds/tentacle-voice.mp3';   // Colin's voice line (tentacle machine)
+function setSubtitle(text) { const el = $('subtitle'); if (!el) return; el.textContent = text || ''; el.classList.toggle('hidden', !text); }
+const sandbox = new Sandbox(scene, fx, {
+  onSubtitle: setSubtitle,
+  playVoice: (pos) => (voiceBuf ? sfx.playBufferAt(voiceBuf, pos, { gain: 1.4, refDistance: 6 }) : null),
+  sound: (kind, pos) => { if (kind === 'clamp' || kind === 'strain') sfx.playMachine(kind); else if (kind === 'grind' && !fx.gore) sfx.playMachine('grind'); else fx.sound(kind, pos); },
+});
+let sandboxOn = false, sbHeld = null;
 function enterSandbox() {
-  sfx.unlockAudio(); mode = 'sandbox'; setWorld('sandbox'); if (menuAvatar) menuAvatar.root.visible = false;
-  show(null); $('sandbox-hud').classList.remove('hidden'); sandbox.enter();
+  sfx.unlockAudio(); sfx.preloadGore(); sfx.loadSound(VOICE_URL).then(b => { voiceBuf = b; });
+  const h = new LocalHost({ mode: 'sandbox' }, helloNow());
+  beginGame(h); sandboxOn = true; local.prevView = local.view; local.view = params.get('view') === 'fp' ? 'fp' : 'tp';   // third person by default
+  $('sandbox-hud').classList.remove('hidden'); sandbox.enter(new THREE.Vector3(SB.spawn[0], 0, SB.spawn[1] - 5));
 }
-function exitSandbox() { sandbox.exit(); $('sandbox-hud').classList.add('hidden'); mode = 'menu'; enterMenu(); }
+function exitSandbox() { leaveGame(); }
 function sandboxFrame(dt) {
-  if (sbHeld && sbHeld.lastX != null) sandbox.drag(sbHeld, sbRayAt(sbHeld.lastX, sbHeld.lastY), dt);
+  if (sbHeld) {
+    if (local.held !== 'grab' || !local.alive) { sandbox.drop(sbHeld); sbHeld = null; }
+    else sandbox.carry(sbHeld, new THREE.Vector3(local.p.x, local.p.y + PLAYER.eye, local.p.z), camForward(), local.yaw, dt);
+  }
   sandbox.update(dt);
-  camera.fov = 55; camera.updateProjectionMatrix();
-  camera.position.set(Math.sin(sbYaw) * 12, 5.8, 3 + Math.cos(sbYaw) * 9.5); camera.lookAt(0, 1.4, -2);
 }
-// grab tool (mouse + touch): press on a dummy to pick it up, drag to carry, release to throw. Press empty space to orbit.
-const sbRay = new THREE.Raycaster(); let sbHeld = null, sbPtr = new THREE.Vector2();
-function sbRayAt(x, y) { sbPtr.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); sbRay.setFromCamera(sbPtr, camera); return sbRay; }
-canvas.addEventListener('pointerdown', (e) => {
-  if (mode !== 'sandbox') return;
-  sbHeld = sandbox.grab(sbRayAt(e.clientX, e.clientY));
-  if (sbHeld) { sfx.playClick(); try { canvas.setPointerCapture(e.pointerId); } catch {} } else sbDrag = e.clientX;
-});
-addEventListener('pointermove', (e) => {
-  if (mode !== 'sandbox') return;
-  if (sbHeld) { sbHeld.lastX = e.clientX; sbHeld.lastY = e.clientY; return; }
-  if (sbDrag != null) { sbYaw = Math.max(-0.9, Math.min(0.9, sbYaw - (e.clientX - sbDrag) * 0.005)); sbDrag = e.clientX; }
-});
-addEventListener('pointerup', () => { if (sbHeld) sandbox.release(sbHeld); sbHeld = null; sbDrag = null; });
-addEventListener('pointercancel', () => { if (sbHeld) sandbox.release(sbHeld); sbHeld = null; sbDrag = null; });
 $('btn-sandbox').onclick = () => { sfx.playClick(); enterSandbox(); };
-$('sb-spawn').onclick = () => { sfx.playClick(); if (sandbox.dummies.length < 8) sandbox.spawn(false); };
-$('sb-spawn-move').onclick = () => { sfx.playClick(); if (sandbox.dummies.length < 8) sandbox.spawn(true); };
-$('sb-shred').onclick = () => { sfx.playClick(); sandbox.shred(); };
-$('sb-crush').onclick = () => { sfx.playClick(); sandbox.crush(); };
-$('sb-clean').onclick = () => { sfx.playClick(); sandbox.cleanUp(); toast('All clean!', 1200); };
+const sbSpawn = (moving) => { if (sandbox.dummies.length >= 10) { toast('Max 10 dummies, use Clean Up or the machines', 1500); return; } const f = camForward().setY(0).normalize(); sandbox.spawn(moving, new THREE.Vector3(local.p.x + f.x * 4, 0, local.p.z + f.z * 4)); };
+$('sb-spawn').onclick = () => { sfx.playClick(); sbSpawn(false); };
+$('sb-spawn-move').onclick = () => { sfx.playClick(); sbSpawn(true); };
+$('sb-shred').onclick = () => { sfx.playClick(); if (!sandbox.shred()) toast('Shredder is busy', 900); };
+$('sb-crush').onclick = () => { sfx.playClick(); if (!sandbox.crush()) toast('Crusher is busy', 900); };
+$('sb-tent').onclick = () => { sfx.playClick(); if (!sandbox.tentacle()) toast('Tentacle machine is busy', 900); };
+$('sb-clean').onclick = () => { sfx.playClick(); sbHeld = null; sandbox.cleanUp(); setSubtitle(null); toast('All clean!', 1200); };
 $('sb-exit').onclick = () => { sfx.playClick(); exitSandbox(); };
+addEventListener('keydown', (e) => {
+  if (!sandboxOn || e.target.tagName === 'INPUT') return;
+  if (e.code === 'KeyB') $('sb-spawn').onclick(); else if (e.code === 'KeyN') $('sb-spawn-move').onclick(); else if (e.code === 'KeyC') $('sb-clean').onclick();
+});
 $('btn-shop').onclick = () => { sfx.unlockAudio(); sfx.playClick(); renderShop(thumbs, buyItem); refreshCoins(); show('shop'); };
 $('btn-settings').onclick = () => { sfx.unlockAudio(); sfx.playClick(); $('set-name').value = store.get().settings.name || ''; $('name-err').textContent = ''; show('settings'); };
 document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => { sfx.playClick(); enterMenu(); });
 $('btn-pause').onclick = () => { document.exitPointerLock?.(); show('pause'); };
 $('btn-resume').onclick = () => { show(null); if (!MOBILE) canvas.requestPointerLock?.(); };
 $('btn-leave').onclick = () => leaveGame();
-input.onLockChange = (locked) => { if (!locked && mode === 'game' && snap?.phase === 'round' && !MOBILE) show('pause'); };
+input.onLockChange = (locked) => { if (!locked && mode === 'game' && snap?.phase === 'round' && !MOBILE && !sandboxOn) show('pause'); };
 store.onChange(() => { refreshCoins(); if (menuAvatar && mode === 'menu') menuAvatar.setGun(buildGun(store.get().equipped)); });
 onLookChange((l) => { menuAvatar?.setLook(l); if (host) host.setLook?.(l); else conn?.send({ t: 'look', look: l }); });
 bindSettings(applySettings);

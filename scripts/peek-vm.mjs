@@ -6,7 +6,7 @@ const p = await b.newPage({ viewport: { width: 960, height: 540 } });
 p.on('pageerror', e => console.log('ERR', e.message));
 await p.goto(`http://localhost:5300/?offline&nowarn&desktop&capture&vote=1&quality=low`);
 await p.waitForFunction(() => window.__game?.step);
-await p.click('#btn-war');
+await p.click('#btn-play');
 await p.evaluate(() => { for (let i = 0; i < 400 && !(window.__game.phase === 'round' && window.__game.local.alive); i++) window.__game.step(1); const l = window.__game.local; l.p = { x: 6, y: 1.9, z: 2 }; l.yaw = 0; l.pitch = 0; window.__game.step(3); });
 for (const [i, n] of [[0, 'rifle'], [1, 'pistol'], [2, 'knife'], [3, 'nade'], [4, 'grab']]) {
   await p.evaluate((i) => { window.__game.selectSlot(i); window.__game.step(20); }, i);

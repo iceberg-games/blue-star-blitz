@@ -23,7 +23,7 @@ const caption = (t) => p.evaluate((t) => { let c = document.getElementById('demo
 // ---- menu ----
 await caption('Blue Star Blitz · Tactical update');
 await run(45);
-await p.click('#btn-war');
+await p.click('#btn-play');
 await p.evaluate(async () => { for (let i = 0; i < 400 && !(window.__game.phase === 'round' && window.__game.local.alive); i++) window.__game.step(1); });
 await p.evaluate(() => { const sim = window.__game.host.sim; window.__game.input.enabled = true;
   for (const fn of ['_hit', '_sever', '_kill']) { const o = sim[fn].bind(sim); sim[fn] = (k, v, ...a) => (v?.id === 'me' && !window.__allowMe ? undefined : o(k, v, ...a)); } });
