@@ -71,7 +71,7 @@ export class Surgery {
       B.hips.position.y = 0.95; B.torso.rotation.set(0, 0, 0);
       if (scalpel) { if (firing) this._cut(eye, fwd, dt); else this.stroke = null; }
       // opened cuts widen over time
-      for (const c of this.cuts) { c.userData.k = Math.min(1, c.userData.k + dt * 1.6); c.scale.x = 0.25 + c.userData.k * 0.75; }
+      for (const c of this.cuts) { if (!c.userData.w) continue; c.userData.k = Math.min(1, c.userData.k + dt * 1.6); c.scale.x = c.userData.w * (0.3 + c.userData.k * 0.7); }
     }
     for (const o of this.loose) this._physics(o, dt);
   }
@@ -92,7 +92,7 @@ export class Surgery {
       const m = new THREE.Mesh(this._cutGeo ||= new THREE.BoxGeometry(1, 1, 1), this._cutM ||= new THREE.MeshStandardMaterial({ color: '#3a0303', roughness: 0.25, emissive: '#200000' }));
       m.position.copy(mid).setZ(mid.z + 0.012); m.lookAt(torso.localToWorld(lp.clone()).sub(torso.getWorldPosition(V())).add(torso.getWorldPosition(V())));
       m.quaternion.setFromUnitVectors(V(0, 1, 0), lp.clone().sub(s).normalize());
-      m.scale.set(0.022, len + 0.01, 0.01); m.userData.k = 0;
+      m.scale.set(0.022, len + 0.01, 0.01); m.userData.k = 0; m.userData.w = 0.022;
       // gaping edges: two pink-red flesh lips either side
       const lipM = this._lipM ||= new THREE.MeshStandardMaterial({ color: '#a8333a', roughness: 0.4 });
       for (const sx of [-1, 1]) { const l = new THREE.Mesh(this._cutGeo, lipM); l.position.set(sx * 0.7, 0, 0.3); l.scale.set(0.45, 1, 0.9); m.add(l); }
@@ -106,7 +106,7 @@ export class Surgery {
     const P = this.patient, torso = P.d.av.bones.torso; P.opened = true;
     // body cavity: dark wet opening over the front, organs nested inside it
     const cav = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#4a0606', roughness: 0.2, side: THREE.DoubleSide }));
-    cav.rotation.x = Math.PI / 2; cav.scale.set(0.95, 0.35, 1.7); cav.position.set(0, 0.25, 0.135); torso.add(cav); this.cuts.push(cav); cav.userData.k = 1;
+    cav.rotation.x = Math.PI / 2; cav.scale.set(0.95, 0.35, 1.7); cav.position.set(0, 0.25, 0.135); torso.add(cav); this.cuts.push(cav);
     for (const [kind, p, s] of ORGANS) {
       const o = kind === 'kidneys' ? kidneys() : buildOrgan(kind); o.scale.multiplyScalar(s * 0.75); o.position.set(p[0], p[1], 0.13 + (p[2] - 0.04) * 0.5); torso.add(o); o.userData.organ = kind; P.organs.push(o);
     }

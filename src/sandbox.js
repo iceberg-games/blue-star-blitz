@@ -163,7 +163,7 @@ export class Sandbox {
   setPress(y) { this.press.position.y = y + 0.3; const top = 5.85; this.piston.scale.y = Math.max(0.01, top - (y + 0.6)); this.piston.position.y = (top + y + 0.6) / 2; }
 
   // ---------------- lifecycle ----------------
-  enter(near = V(0, 0, 14)) { if (!this.group) { this.build(); this.surgery.build(); } this.surgery.group.visible = true; this.group.visible = true; while (this.dummies.length < 3) this.spawn(false, near); }
+  enter(near = V(0, 0, 14)) { if (!this.group) { this.build(); if (this.surgery.enabled !== false) this.surgery.build(); } if (this.surgery.group) this.surgery.group.visible = true; this.group.visible = true; while (this.dummies.length < 3) this.spawn(false, near); }
   exit() { this.resetMachines(); this.surgery.clear(); if (this.surgery.group) this.surgery.group.visible = false; for (const d of this.dummies) this.scene.remove(d.av.root); this.dummies = []; this.fx.cleanUp(); if (this.group) this.group.visible = false; }
   free(d) { return d.state === 'idle' || d.state === 'wander'; }
   spawn(moving = false, near = null) {
@@ -231,7 +231,7 @@ export class Sandbox {
     if (this.lamp) this.lamp.material.emissiveIntensity = grinding || this.busy.tent ? 0.6 + 0.6 * Math.sin(this.t * 12) : 0.3;
     for (const d of [...this.dummies]) {
       // thrown or dropped onto the surgery table -> strapped down
-      if (d.state === 'thrown' && !this.surgery.busy && this.surgery.near(d.av.root.position) && d.av.root.position.y < 2.6) { this.surgery.place(d); continue; }
+      if (d.state === 'thrown' && this.surgery.group && !this.surgery.busy && this.surgery.near(d.av.root.position) && d.av.root.position.y < 2.6) { this.surgery.place(d); continue; }
       this.updateDummy(d, dt);
     }
     if (this.after) this.updatePress(dt);

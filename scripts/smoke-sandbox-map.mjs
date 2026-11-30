@@ -8,7 +8,7 @@ const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-un
 async function run(mobile) {
   const ctx = await b.newContext(mobile ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : { viewport: { width: 1100, height: 620 } });
   const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/favicon|404/.test(m.text()) && errs.push(m.text()));
-  await p.goto(`${BASE}/?offline&nowarn&capture&quality=low${mobile ? '&mobile' : '&desktop'}`); await p.waitForFunction(() => window.__game?.step);
+  await p.goto(`${BASE}/?offline&nowarn&capture&surgery&quality=low${mobile ? '&mobile' : '&desktop'}`); await p.waitForFunction(() => window.__game?.step);
   const tag = mobile ? 'mobile: ' : '';
   const e = (f, a) => p.evaluate(f, a);
   await e(() => { window.__game.enterSandbox(); window.__game.step(10); });

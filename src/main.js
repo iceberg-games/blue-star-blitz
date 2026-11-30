@@ -392,7 +392,7 @@ function ownedList() { return WEAPON_IDS.filter(id => store.owns(id)); }
 // ---- hotbar (Roblox-style): hand items = up to 2 guns (two hands; one if an arm is hit), then knife, frag grenade, grab tool ----
 const SLOT_ICON = { knife: '🔪', nade: '💣', grab: '✋', scalpel: '🩺' };
 function capacity() { return local.wounds.armL || local.wounds.armR ? 1 : 2; }
-function hotbar() { return [...local.guns.map(id => ({ k: 'gun', id })), { k: 'knife' }, { k: 'nade' }, { k: 'grab' }, ...(sandboxOn ? [{ k: 'scalpel' }] : [])]; }
+function hotbar() { return [...local.guns.map(id => ({ k: 'gun', id })), { k: 'knife' }, { k: 'nade' }, { k: 'grab' }, ...(sandboxOn && SURGERY_ON ? [{ k: 'scalpel' }] : [])]; }
 function resetLoadout() {
   const eq = store.owns(store.get().equipped) ? store.get().equipped : 'pistol';
   local.guns = eq === 'pistol' ? ['rifle', 'pistol'] : [eq, eq === 'rifle' ? 'pistol' : 'rifle'];
@@ -442,7 +442,7 @@ function grabAction() {
   if (sandboxOn) {                                   // sandbox: pick up / throw soldier dummies; pull organs on the surgery table
     const eyeV = new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z);
     if (sbOrgan) { sandbox.surgery.drop(sbOrgan, camForward().multiplyScalar(5).add(new THREE.Vector3(0, 2, 0))); sbOrgan = null; sfx.playClick(); return; }
-    if (!sbHeld) { sbOrgan = sandbox.surgery.grab(eyeV, camForward()); if (sbOrgan) { toast(`Pulled out the ${sbOrgan.userData.organ}: click again to drop it`, 1500); return; } }
+    if (!sbHeld && SURGERY_ON) { sbOrgan = sandbox.surgery.grab(eyeV, camForward()); if (sbOrgan) { toast(`Pulled out the ${sbOrgan.userData.organ}: click again to drop it`, 1500); return; } }
     if (sbHeld) { const v = camForward().multiplyScalar(17).add(new THREE.Vector3(local.v.x * 0.6, 4, local.v.z * 0.6)); sandbox.throwIt(sbHeld, v); sbHeld = null; sfx.playClick(); return; }
     sbHeld = sandbox.grabNear(new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), camForward());
     if (sbHeld) { sfx.playClick(); toast('Click again to throw · Q/1-5 to drop', 1400); return; }
@@ -743,6 +743,7 @@ const sandbox = new Sandbox(scene, fx, {
   sound: (kind, pos) => { if (kind === 'clamp' || kind === 'strain') sfx.playMachine(kind); else if (kind === 'grind' && !fx.gore) sfx.playMachine('grind'); else fx.sound(kind, pos); },
 });
 let sandboxOn = false, sbHeld = null;
+const SURGERY_ON = params.has('surgery');   // surgery table is unfinished: hidden unless ?surgery
 function enterSandbox() {
   sfx.unlockAudio(); sfx.preloadGore(); sfx.loadSound(VOICE_URL).then(b => { voiceBuf = b; });
   const h = new LocalHost({ mode: 'sandbox' }, helloNow());
@@ -758,7 +759,7 @@ function sandboxFrame(dt) {
   }
   if (sbOrgan) { if (local.held !== 'grab') { sandbox.surgery.drop(sbOrgan, new THREE.Vector3()); sbOrgan = null; } else sandbox.surgery.carry(sbOrgan, new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), camForward()); }
   sandbox.update(dt);
-  sandbox.surgery.update(dt, { firing: input.firing && local.held === 'scalpel', scalpel: local.held === 'scalpel', eye: new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), fwd: camForward() });
+  if (SURGERY_ON) sandbox.surgery.update(dt, { firing: input.firing && local.held === 'scalpel', scalpel: local.held === 'scalpel', eye: new THREE.Vector3(local.p.x, local.p.y + local.eyeH, local.p.z), fwd: camForward() });
 }
 $('btn-sandbox').onclick = () => { sfx.playClick(); enterSandbox(); };
 const sbSpawn = (moving) => { if (sandbox.dummies.length >= 10) { toast('Max 10 dummies, use Clean Up or the machines', 1500); return; } const f = camForward().setY(0).normalize(); sandbox.spawn(moving, new THREE.Vector3(local.p.x + f.x * 4, 0, local.p.z + f.z * 4)); };
@@ -768,6 +769,7 @@ $('sb-shred').onclick = () => { sfx.playClick(); if (!sandbox.shred()) toast('Sh
 $('sb-crush').onclick = () => { sfx.playClick(); if (!sandbox.crush()) toast('Crusher is busy', 900); };
 $('sb-surg').onclick = () => { sfx.playClick(); if (!sandbox.surg()) toast('Surgery table is taken: Clean Up first', 1200); else { toast('Strapped down. Select the Scalpel (slot 6) and drag across his torso', 2600); } };
 sandbox.surgery.onToast = (m) => toast(m, 1800);
+sandbox.surgery.enabled = SURGERY_ON; if (!SURGERY_ON) $('sb-surg').classList.add('hidden');
 $('sb-tent').onclick = () => { sfx.playClick(); if (!sandbox.tentacle()) toast('Tentacle machine is busy', 900); };
 $('sb-clean').onclick = () => { sfx.playClick(); sbHeld = null; sbOrgan = null; sandbox.cleanUp(); setSubtitle(null); toast('All clean!', 1200); };
 $('sb-exit').onclick = () => { sfx.playClick(); exitSandbox(); };

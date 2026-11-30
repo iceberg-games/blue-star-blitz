@@ -29,7 +29,7 @@ function splatTexture(seed, pool = false) {
     }
     g.closePath(); g.fill();
   };
-  const C = N / 2, R = N * (0.2 + r() * 0.06);
+  const C = N / 2, R = N * (pool ? 0.17 + r() * 0.04 : 0.2 + r() * 0.06);
   g.fillStyle = '#6e0707';
   // streaks (thrown blood) with teardrop heads
   const ns = pool ? 0 : 2 + Math.floor(r() * 4);
