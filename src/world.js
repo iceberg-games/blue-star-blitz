@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { buildTrenchWorld } from './trenches.js';
 import { buildSandboxWorld } from './sandboxWorld.js';
+import { buildBunkerWorld } from './bunker.js';
 import { MAPS } from '../shared/maps.js';
 
 function gridTexture(base) {
@@ -14,6 +15,7 @@ function gridTexture(base) {
 
 export function buildWorld(mapId, { shadows = true } = {}) {
   if (MAPS[mapId]?.custom === 'trenches') return buildTrenchWorld(MAPS[mapId], { shadows });
+  if (MAPS[mapId]?.custom === 'bunker') return buildBunkerWorld(MAPS[mapId], { shadows });
   if (MAPS[mapId]?.custom === 'sandboxmap') return buildSandboxWorld(MAPS[mapId], { shadows });
   const map = MAPS[mapId], group = new THREE.Group(); group.name = 'world:' + mapId;
   const tex = gridTexture(map.ground); tex.repeat.set(map.size / 4, map.size / 4);

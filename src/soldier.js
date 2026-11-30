@@ -315,5 +315,31 @@ export class Soldier {
     }
     if (this.gun) this.gun.visible = !this.lowered;
   }
+  /** Underwear only (surgery table): no vest, uniform, helmet, gear or gun; bare skin with dark boxer shorts. */
+  strip() {
+    if (this.stripped) return; this.stripped = true;
+    const hide = new Set([this.mats.gear, this.mats.gear2, this.mats.metal, this.mats.helmet, this.mats.lens, this.mats.patch]);
+    const toSkin = new Set([this.mats.uniform, this.mats.pants, this.mats.boot, this.mats.glove]);
+    for (const g of [this.gun, this.helmet, this.goggles, this.cosHead, this.cosTorso, this.gunMount, this.charmHolder, this.headSwap, ...(this.grenades || [])]) if (g) g.visible = false;
+    this.root.traverse((o) => { if (!o.isMesh || o.userData.gore) return; if (hide.has(o.material)) o.visible = false; else if (toSkin.has(o.material)) o.material = this.mats.skin; });
+    const shorts = new THREE.MeshStandardMaterial({ color: '#2b2f38', roughness: 0.85 });
+    const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.17, 0.2, 18), shorts); sh.scale.z = 0.72; sh.position.y = -0.02; this.bones.hips.add(sh);
+    for (const n of ['L', 'R']) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.092, 0.17, 14), shorts); c.position.y = -0.1; this.bones['leg' + n].add(c); }
+    // bare face (mask, balaclava and goggles are off): eyes, brows, nose, mouth, ears, buzz cut
+    const F = new THREE.Group(); this.headGroup.add(F); this.face = F;
+    const m = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); F.add(o); return o; };
+    const white = new THREE.MeshStandardMaterial({ color: '#f1ede4', roughness: 0.3 }), iris = new THREE.MeshStandardMaterial({ color: '#3b2a1c', roughness: 0.2 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#2a1d15', roughness: 0.9 }), lip = new THREE.MeshStandardMaterial({ color: '#9a5a4c', roughness: 0.6 });
+    for (const sx of [-1, 1]) {
+      m(new THREE.SphereGeometry(0.016, 10, 8), white, sx * 0.034, 0.022, 0.088);
+      m(new THREE.SphereGeometry(0.008, 8, 6), iris, sx * 0.034, 0.022, 0.102);
+      m(new THREE.BoxGeometry(0.034, 0.008, 0.01), dark, sx * 0.034, 0.046, 0.094).rotation.z = sx * -0.12;
+      const ear = m(new THREE.SphereGeometry(0.024, 10, 8), this.mats.skin, sx * 0.093, 0.01, 0.0); ear.scale.set(0.45, 1, 0.75);
+    }
+    const nose = m(new THREE.ConeGeometry(0.014, 0.04, 8), this.mats.skin, 0, -0.004, 0.106); nose.rotation.x = Math.PI / 2 + 0.35;
+    m(new THREE.BoxGeometry(0.036, 0.008, 0.01), lip, 0, -0.045, 0.093);
+    const hair = m(new THREE.SphereGeometry(0.104, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), dark, 0, 0.012, -0.004); hair.scale.set(0.93, 1.1, 1.04);
+    this.allMats.push(shorts, white, iris, dark, lip);
+  }
   dispose() { this.allMats.forEach(m => { if (!m.map) m.dispose(); }); }
 }

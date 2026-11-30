@@ -198,3 +198,67 @@ function buildSandboxMap() {
   };
 }
 MAPS.sandbox_map = buildSandboxMap();
+
+// ---------- SNOW BUNKER: "Lab 7", a research bunker dug into a snowy hillside. Soldiers spawn on the snowy surface
+// yard (north, open sky, snowfall); Evil holds the generator hall deep inside (south). The bunker interior is roofed
+// (roof slab at y 4) and the hill around it is solid. Rooms: entrance hall, main corridor, storage, garage (side hatch
+// to the yard), the central rift lab, lockers/dorm, server room, south corridor and the generator hall.
+export const BUNKER = { size: 80, wallH: 4, roofY: 4, north: 8, south: -36, west: -28, east: 28 };
+function buildBunker() {
+  const { size, wallH: H, roofY, north: N, south: S, west: W, east: E } = BUNKER, half = size / 2, t = 0.5, boxes = [];
+  const box = (x, y, z, w, h, d, tag) => boxes.push([x, y, z, w, h, d, tag]);
+  // axis-aligned wall from a to b along x (z fixed) or z (x fixed), with door gaps [[from, to], ...]
+  const wallX = (z, x1, x2, gaps = [], tag = 'wall') => { let a = x1; for (const [g1, g2] of [...gaps, [x2, x2]]) { if (g1 - a > 0.05) box((a + g1) / 2, H / 2, z, g1 - a, H, t, tag); a = g2; } };
+  const wallZ = (x, z1, z2, gaps = [], tag = 'wall') => { let a = z1; for (const [g1, g2] of [...gaps, [z2, z2]]) { if (g1 - a > 0.05) box(x, H / 2, (a + g1) / 2, t, H, g1 - a, tag); a = g2; } };
+  // shell
+  wallX(N, W, E, [[-3, 3], [18, 21]], 'outer'); wallX(S, W, E, [], 'outer'); wallZ(W, S, N, [], 'outer'); wallZ(E, S, N, [], 'outer');
+  // hill: solid ground beside and behind the bunker (outside the shell), roof slab over the interior
+  box((-half + W) / 2 - 0.25, 3, (-half + N) / 2, W + half - 0.5, 6, N + half, 'hill');
+  box((half + E) / 2 + 0.25, 3, (-half + N) / 2, half - E - 0.5, 6, N + half, 'hill');
+  box(0, 3, (-half + S) / 2 - 0.25, E - W, 6, S + half - 0.5, 'hill');
+  box(0, roofY + 0.3, (N + S) / 2, E - W + 1, 0.6, N - S + 1, 'roof');
+  // entrance hall (x -10..10, z -2..8) + storage (west) + garage (east)
+  wallZ(-10, -2, N, [], 'wall'); wallZ(10, -2, N, [], 'wall');
+  wallX(-2, W, E, [[-24, -20], [-8, -5], [5, 8], [20, 24]]);            // hall/storage/garage south walls -> main corridor
+  // main corridor z -6..-2; labs south of it (z -22..-6)
+  wallX(-6, W, E, [[-20, -16], [-2, 2], [16, 20]]);
+  wallZ(-9, -22, -6, [[-16, -12]]); wallZ(9, -22, -6, [[-16, -12]]);
+  wallX(-22, W, E, [[-20, -16], [-2, 2], [16, 20]]);
+  // south corridor z -26..-22, generator hall z -36..-26
+  wallX(-26, W, E, [[-24, -20], [-2, 2], [20, 24]]);
+  // ---- cover / props (collision) ----
+  for (const [x, z] of [[-24, 3], [-20.5, 5.5], [-15, 2], [-13, 5.6], [-22, -0.4]]) box(x, 0.6, z, 1.2, 1.2, 1.2, 'crate');     // storage crates
+  box(-17, 1.1, 5.8, 1.2, 2.2, 1.2, 'crate');
+  box(19, 0.8, 3.0, 4.2, 1.6, 2.0, 'truck'); box(14, 0.5, -0.6, 2.4, 1.0, 0.9, 'crate'); box(25, 1.0, 5.5, 1.0, 2.0, 3.0, 'shelf');   // garage
+  box(-6.5, 0.55, 5.5, 3, 1.1, 0.8, 'desk'); box(6.5, 0.55, 5.5, 3, 1.1, 0.8, 'desk');                                     // checkpoint desks
+  // rift lab: containment ring segments around the rift, consoles along the walls
+  for (const [x, z, w, d] of [[-3.5, -11, 2.4, 0.6], [3.5, -11, 2.4, 0.6], [-3.5, -17, 2.4, 0.6], [3.5, -17, 2.4, 0.6], [-5, -14, 0.6, 2.2], [5, -14, 0.6, 2.2]]) box(x, 0.55, z, w, 1.1, d, 'barrier');
+  box(0, 1.6, -14, 1.2, 3.2, 0.3, 'rift');
+  for (const z of [-8, -20]) { box(-6.5, 0.6, z, 2.4, 1.2, 0.9, 'console'); box(6.5, 0.6, z, 2.4, 1.2, 0.9, 'console'); }
+  // lockers / dorm (west lab)
+  for (let z = -20; z <= -9; z += 2.2) box(-27.2, 1.1, z, 0.9, 2.2, 1.8, 'locker');
+  for (const z of [-19, -15, -11]) box(-18, 0.5, z, 4.5, 1.0, 1.6, 'bunk');
+  // server room (east lab): rack rows with aisles
+  for (const x of [13, 17.5, 22]) for (const z of [-19.5, -12]) box(x, 1.1, z, 1.0, 2.2, 4.6, 'rack');
+  // generator hall: generators + pipes, fuel drums
+  for (const x of [-18, -6, 6, 18]) box(x, 1.2, -32.5, 3.2, 2.4, 3.6, 'gen');
+  for (const [x, z] of [[-25, -28.5], [-24, -29.6], [25, -28.6], [12, -28.6], [-12, -28.8]]) box(x, 0.55, z, 0.9, 1.1, 0.9, 'drum');
+  // ---- surface yard (z 8..40): containers, sandbag walls, jeep, guard tower legs ----
+  for (const [x, z, r] of [[-22, 20, 0], [-14, 30, 1], [22, 22, 0], [12, 31, 1]]) r ? box(x, 1.3, z, 2.5, 2.6, 6, 'container') : box(x, 1.3, z, 6, 2.6, 2.5, 'container');
+  for (const [x, z, w, d] of [[-6, 15, 4, 0.8], [6, 15, 4, 0.8], [0, 22, 5, 0.8], [-30, 13, 0.8, 4], [30, 14, 0.8, 4], [-8, 27, 0.8, 3.5], [8, 26, 0.8, 3.5]]) box(x, 0.55, z, w, 1.1, d, 'sandbag');
+  box(-3, 0.8, 32, 2.0, 1.6, 4.0, 'jeep');
+  for (const [x, z] of [[27, 30], [30, 30], [27, 33], [30, 33]]) box(x, 2.5, z, 0.35, 5, 0.35, 'tower');
+  box(28.5, 5.1, 31.5, 4.2, 0.3, 4.2, 'tower');
+  boxes.push(...walls(size, 8, 'edge'));
+  // spawns: soldiers on the surface (north), evil in the generator hall (south)
+  const grid = (x1, x2, z1, z2, st = 2.2) => { const o = []; for (let x = x1; x <= x2; x += st) for (let z = z1; z <= z2; z += st) o.push([x, z]); return o; };
+  const free = (pts) => pts.filter(([x, z]) => !mapAABBs({ boxes }).some(b => b.minY < 1.8 && x > b.minX - 0.7 && x < b.maxX + 0.7 && z > b.minZ - 0.7 && z < b.maxZ + 0.7));
+  const team0 = free(grid(-20, 20, 33, 37)), team1 = free(grid(-24, 24, -30, -27.5));
+  return {
+    id: 'bunker', name: 'Snow Bunker', blurb: 'Lab 7: a research bunker dug into a snowy hill', size, custom: 'bunker',
+    sky: '#5d6b78', fog: '#7c8a96', ground: '#e8eef3', light: '#d7e2ec',
+    boxes, ...BUNKER, spawns: [...team0, ...team1], teamSpawns: [team0, team1], coinSpots: [], navStep: 1.2, navR: 0.55,
+    covered: (x, z) => x > W && x < E && z > S && z < N,
+  };
+}
+MAPS.bunker = buildBunker();

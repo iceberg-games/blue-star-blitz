@@ -715,7 +715,8 @@ function frame() {
 }
 
 // ---------- wiring ----------
-$('btn-play').onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame('war'); };   // PLAY = Soldiers vs Evil on The Trenches
+$('btn-play').onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame('war'); };
+$('btn-bunker').onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame('bunker'); };   // Soldiers vs Evil on the Snow Bunker   // PLAY = Soldiers vs Evil on The Trenches
 document.querySelectorAll('#mm-bar .mm').forEach(b => b.onclick = () => { sfx.unlockAudio(); sfx.playClick(); startGame(b.dataset.mode); });
 $('btn-search-cancel').onclick = () => { sfx.playClick(); searching = null; conn?.send({ t: 'cancel' }); enterMenu(); };
 $('btn-conn-offline').onclick = () => { sfx.playClick(); offlineGame('war'); };

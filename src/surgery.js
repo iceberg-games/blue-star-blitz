@@ -53,7 +53,7 @@ export class Surgery {
   /** Lay dummy record d (from Sandbox) on the table and strap him down. */
   place(d) {
     if (!this.group) this.build(); if (this.patient) return false;
-    const R = d.av.root; d.state = 'table'; d.v?.set?.(0, 0, 0);
+    const R = d.av.root; d.state = 'table'; d.av.strip?.(); d.v?.set?.(0, 0, 0);
     R.position.set(SURG.x, TOP + 0.24, SURG.z + 1.35); R.rotation.set(-Math.PI / 2, 0, 0);
     this.patient = { d, t: 0, len: 0, opened: false, organs: [] }; this.sound('clamp', R.position);
     return true;
@@ -84,7 +84,8 @@ export class Surgery {
     if (!this.fx.gore) { if (!this._warned) { this._warned = true; this.onToast?.('Gore is off: the scalpel is disabled'); } return; }
     const h = this._hitTorso(eye, fwd); if (!h) { this.stroke = null; return; }
     const torso = this.patient.d.av.bones.torso, lp = torso.worldToLocal(h.point.clone());
-    lp.z = Math.max(lp.z, 0.12);                        // keep cuts on the front of the chest/belly (under the vest)
+    lp.z = Math.max(lp.z, 0.12);                        // keep cuts on the front of the chest/belly
+    if (lp.y < 0.09) { if (lp.y < 0.03) { this.stroke = null; return; } lp.y = 0.09; }   // shorts are permanent: cuts stop at the waistband
     const s = this.stroke;
     if (s && s.distanceTo(lp) < 0.012) return;
     if (s && s.distanceTo(lp) < 0.25) {

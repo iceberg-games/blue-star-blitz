@@ -183,3 +183,6 @@ label.check { justify-content: flex-start; }
 
 .tcrouch { right: 104px; bottom: calc(150px + env(safe-area-inset-bottom)); width: 70px; height: 52px; border-radius: 14px; font-size: 12px; }
 .tcrouch.on { background: rgba(80,140,255,.75); }
+
+.big.bunker { background: linear-gradient(180deg, #5b7a96, #34506a); color: #fff; margin-top: 8px; }
+.big.bunker small { display: block; font-size: 11px; opacity: .85; font-weight: 700; }
